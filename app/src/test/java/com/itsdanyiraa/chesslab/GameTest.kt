@@ -29,8 +29,14 @@ class GameTest {
 }
 
 class EngineTest {
-    @Test fun evalIsFromWhitesView() {
-        assertEquals("-0.50", parseEval("info depth 5 score cp 50 nodes 1", false))
-        assertEquals("mate 2", parseEval("info score mate 2", true))
+    @Test fun scores() {
+        assertEquals(50, parseScore("info depth 5 score cp 50 nodes 1"))
+        assertEquals(9998, parseScore("info score mate 2"))
+    }
+
+    @Test fun labels() {
+        assertEquals("Best", classify(true, 30, 20))
+        assertEquals("Blunder", classify(false, 30, -600))
+        assertEquals(12, Level.entries.size)
     }
 }

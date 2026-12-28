@@ -1,59 +1,85 @@
 package com.itsdanyiraa.chesslab
 
-enum class Level(val label: String, val skill: Int, val go: String) {
-    BEGINNER("Beginner", 0, "depth 1"), EASY("Easy", 3, "depth 4"),
-    MEDIUM("Medium", 8, "depth 8"), HARD("Hard", 14, "depth 12"),
-    MAX("Maximum", 20, "movetime 2000")
+/** elo: UCI_Elo (Stockfish accepts 1320+). Below that, a move within `slack` centipawns is picked. */
+enum class Level(private val title: String, val elo: Int, val slack: Int = 0, val depth: Int = 0) {
+    L1("Beginner", 300, 600, 1), L2("Novice", 500, 350, 1), L3("Casual", 700, 220, 2),
+    L4("Learner", 900, 130, 2), L5("Club Starter", 1100, 70, 3), L6("Club Player", 1320),
+    L7("Intermediate", 1500), L8("Advanced", 1700), L9("Expert", 1900),
+    L10("Master", 2100), L11("Grandmaster", 2300), L12("Maximum", 2500);
+    val label get() = "$title (target ${if (this == L6) 1300 else elo}${if (this == L12) "+" else ""} Elo)"
 }
 
-data class Reply(val move: String, val eval: String)
+/** score is in centipawns for the side to move. */
+data class Line(val move: String, val score: Int)
 
-/** UCI client for the bundled Stockfish process. Call think() off the main thread. */
+fun parseScore(line: String): Int? {
+    val (type, number) = Regex("score (cp|mate) (-?\\d+)").find(line)?.destructured ?: return null
+    val n = number.toInt()
+    return if (type == "cp") n else if (n > 0) 10000 - n else -10000 - n
+}
+
+/** UCI client for the bundled Stockfish process. Call off the main thread. */
 class Engine(private val dir: String) {
     @Volatile private var process: Process? = null
     @Volatile private var closed = false
+    private var reader: java.io.BufferedReader? = null
 
-    private fun send(p: Process, command: String) {
-        p.outputStream.write("$command\n".toByteArray())
-        p.outputStream.flush()
+    private fun send(command: String) {
+        process!!.outputStream.apply { write("$command\n".toByteArray()); flush() }
     }
 
-    @Synchronized
-    fun think(moves: List<String>, level: Level): Reply {
-        check(!closed) { "engine closed" }
-        val p = process ?: ProcessBuilder("$dir/libstockfish.so").redirectErrorStream(true).start()
-            .also { process = it; send(it, "uci"); read(it, "uciok") {}; send(it, "setoption name Hash value 32") }
-        send(p, "setoption name Skill Level value ${level.skill}")
-        send(p, "isready")
-        read(p, "readyok") {}
-        send(p, "position startpos" + if (moves.isEmpty()) "" else " moves " + moves.joinToString(" "))
-        send(p, "go ${level.go}")
-        var eval = ""
-        val best = read(p, "bestmove") { line -> parseEval(line, moves.size % 2 == 0)?.let { eval = it } }
-        return Reply(best.split(" ")[1], eval)
-    }
-
-    private val readers = HashMap<Process, java.io.BufferedReader>()
-
-    private fun read(p: Process, until: String, onLine: (String) -> Unit): String {
-        val reader = readers.getOrPut(p) { p.inputStream.bufferedReader() }
+    private fun read(until: String, onLine: (String) -> Unit = {}): String {
         while (true) {
-            val line = reader.readLine() ?: error("engine stopped")
+            val line = reader!!.readLine() ?: error("engine stopped")
             if (line.startsWith(until)) return line
             onLine(line)
         }
+    }
+
+    /** Returns the engine's best move, plus the top line of each MultiPV. */
+    private fun search(moves: List<String>, options: Map<String, Any>, go: String): Pair<String, List<Line>> {
+        check(!closed) { "engine closed" }
+        if (process == null) {
+            process = ProcessBuilder("$dir/libstockfish.so").redirectErrorStream(true).start()
+            reader = process!!.inputStream.bufferedReader()
+            send("uci"); read("uciok"); send("setoption name Hash value 32")
+        }
+        options.forEach { (name, value) -> send("setoption name $name value $value") }
+        send("isready"); read("readyok")
+        send("position startpos" + if (moves.isEmpty()) "" else " moves " + moves.joinToString(" "))
+        send("go $go")
+        val lines = sortedMapOf<Int, Line>()
+        val best = read("bestmove") { text ->
+            val score = parseScore(text)
+            val pv = text.substringAfter(" pv ", "").substringBefore(" ")
+            val rank = Regex("multipv (\\d+)").find(text)?.groupValues?.get(1)?.toInt() ?: 1
+            if (score != null && pv.isNotEmpty()) lines[rank] = Line(pv, score)
+        }.split(" ")[1]
+        return best to lines.values.toList()
+    }
+
+    @Synchronized
+    fun think(moves: List<String>, level: Level): String {
+        val weak = level.slack > 0
+        val limited = !weak && level != Level.L12
+        val options = mapOf("MultiPV" to if (weak) 20 else 1, "UCI_LimitStrength" to limited,
+            "UCI_Elo" to level.elo.coerceAtLeast(1320))
+        val go = if (weak) "depth ${level.depth}" else "movetime ${if (limited) 1000 else 2000}"
+        val (best, lines) = search(moves, options, go)
+        if (!weak || lines.isEmpty()) return best
+        val top = lines.maxOf { it.score }
+        return lines.filter { it.score >= top - level.slack }.random().move
+    }
+
+    /** Full-strength analysis used for coaching. */
+    @Synchronized
+    fun analyse(moves: List<String>): Line {
+        val (best, lines) = search(moves, mapOf("MultiPV" to 1, "UCI_LimitStrength" to false), "depth 12")
+        return Line(best, lines.firstOrNull()?.score ?: 0)
     }
 
     fun close() {
         closed = true
         process?.destroy()
     }
-}
-
-/** UCI scores are for the side to move; convert them to White's point of view. */
-fun parseEval(line: String, whiteToMove: Boolean): String? {
-    val match = Regex("score (cp|mate) (-?\\d+)").find(line) ?: return null
-    val (type, number) = match.destructured
-    val value = number.toInt() * if (whiteToMove) 1 else -1
-    return if (type == "mate") "mate ${value}" else "%+.2f".format(java.util.Locale.US, value / 100.0)
 }

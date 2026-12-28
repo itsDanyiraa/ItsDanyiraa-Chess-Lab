@@ -29,7 +29,7 @@ fun App() {
 
     fun start(ai: Boolean, fresh: Boolean) {
         val edit = prefs.edit().putBoolean("ai", ai)
-        if (fresh) edit.remove("history").remove("redo").remove("resigned")
+        if (fresh) edit.remove("history").remove("redo").remove("resigned").remove("marks")
             .putBoolean("white", white).putInt("level", level)
         edit.apply()
         screen = if (ai) "ai" else "local"

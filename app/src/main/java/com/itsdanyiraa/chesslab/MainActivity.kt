@@ -1,6 +1,12 @@
 package com.itsdanyiraa.chesslab
 
 import android.os.Bundle
+import kotlinx.coroutines.launch
+import com.github.bhlangonijr.chesslib.Side
+import com.github.bhlangonijr.chesslib.Piece
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.Crossfade
 import android.os.VibrationEffect
 import android.os.Vibrator
 import androidx.compose.ui.platform.LocalContext
@@ -67,6 +73,24 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
     DisposableEffect(Unit) { onDispose { engine.close() } }
     val aiTurn = ai && legal.isNotEmpty() && (board.sideToMove.name == "WHITE") != white
     var eval by remember { mutableStateOf("") }
+    var bubble by remember { mutableStateOf("Your move! Let's see what you've got.") }
+    var marks by remember { mutableStateOf(prefs.getString("marks", "")!!) }
+    val labels = marks.split(";").filter { "=" in it }
+        .associate { it.substringBefore("=").toInt() to it.substringAfter("=") }
+    val scope = rememberCoroutineScope()
+    fun help(reveal: Boolean) {
+        val asked = history
+        scope.launch {
+            try {
+                val best = withContext(Dispatchers.IO) { engine.analyse(words(asked)) }.move
+                if (history != asked) return@launch
+                val from = Square.valueOf(best.take(2).uppercase())
+                bubble = if (reveal) "I recommend ${sanOf(words(asked) + best).last()}."
+                else "Hint: look at your ${board.getPiece(from).pieceType.name.lowercase()}."
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { error = "Stockfish failed: ${e.message}" }
+        }
+    }
     var error by remember { mutableStateOf("") }
 
     fun clear() { selected = null; promotions = emptyList() }
@@ -90,9 +114,25 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
     }
     LaunchedEffect(history, resigned) {
         if (aiTurn) try {
+            if (moves.isNotEmpty()) {
+                val past = moves.dropLast(1)
+                val (before, after) = withContext(Dispatchers.IO) { engine.analyse(past) to engine.analyse(moves) }
+                val label = classify(before.move == moves.last(), before.score, -after.score)
+                marks = (labels + (moves.lastIndex to label)).entries.joinToString(";") { "${it.key}=${it.value}" }
+                prefs.edit().putString("marks", marks).apply()
+                bubble = comment(label, sanOf(past + before.move).last())
+                val whiteScore = after.score * if (moves.size % 2 == 0) 1 else -1
+                eval = if (kotlin.math.abs(whiteScore) > 9000) "forced mate" else "%+.2f".format(whiteScore / 100.0)
+            }
             val reply = withContext(Dispatchers.IO) { engine.think(moves, level) }
-            eval = reply.eval
-            play(legal.first { it.toString() == reply.move })
+            val next = boardOf(moves + reply)
+            val queen = if (white) Piece.WHITE_QUEEN else Piece.BLACK_QUEEN
+            val enemy = if (white) Side.BLACK else Side.WHITE
+            if (next.isMated()) bubble = "Checkmate. Good game!"
+            else if (next.isKingAttacked()) bubble += " Check! You must get your King out of it."
+            else if (next.getPieceLocation(queen).any { next.squareAttackedBy(it, enemy) != 0L })
+                bubble += " Careful! Your Queen is under attack."
+            play(legal.first { it.toString() == reply })
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = "Stockfish failed: ${e.message}" }
     }
@@ -115,6 +155,16 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
             if (aiTurn && error.isEmpty()) {
                 Text("Chery Tina is thinking\u2026", color = MaterialTheme.colorScheme.primary)
                 LinearProgressIndicator()
+            }
+            Card(Modifier.padding(6.dp).animateContentSize(tween(400))) {
+                Crossfade(if (board.isMated() && !aiTurn && (board.sideToMove.name == "WHITE") != white)
+                    "Well played! You found checkmate." else bubble, animationSpec = tween(400), label = "talk") {
+                    Text(it, Modifier.padding(12.dp))
+                }
+            }
+            Row {
+                TextButton(enabled = !aiTurn && legal.isNotEmpty(), onClick = { help(false) }) { Text("Hint") }
+                TextButton(enabled = !aiTurn && legal.isNotEmpty(), onClick = { help(true) }) { Text("Show best move") }
             }
             if (eval.isNotEmpty()) Text("Evaluation (White): $eval")
             if (error.isNotEmpty()) Text(error, color = Color(0xFFFF5C5C))
@@ -170,14 +220,16 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
             TextButton(enabled = moves.isNotEmpty(), onClick = {
                 val count = if (ai && !aiTurn && moves.size >= 2) 2 else 1
                 redo = if (ai) "" else (words(redo) + moves.last()).joinToString(" ")
-                history = moves.dropLast(count).joinToString(" "); resigned = ""; eval = ""; clear()
+                history = moves.dropLast(count).joinToString(" "); resigned = ""; eval = ""
+                marks = labels.filterKeys { it < moves.size - count }.entries.joinToString(";") { "${it.key}=${it.value}" }
+                prefs.edit().putString("marks", marks).apply(); clear()
             }) { Text("Undo") }
             TextButton(enabled = !ai && redo.isNotEmpty(), onClick = {
                 history = (moves + words(redo).last()).joinToString(" ")
                 redo = words(redo).dropLast(1).joinToString(" "); clear()
             }) { Text("Redo") }
             TextButton(onClick = { flipped = !flipped }) { Text("Flip") }
-            TextButton(onClick = { history = ""; redo = ""; resigned = ""; eval = ""; error = ""; clear() }) { Text("Restart") }
+            TextButton(onClick = { history = ""; redo = ""; resigned = ""; eval = ""; error = ""; marks = ""; prefs.edit().remove("marks").apply(); clear() }) { Text("Restart") }
         }
         Row {
             TextButton(enabled = legal.isNotEmpty(), onClick = { askResign = true }) { Text("Resign") }
@@ -186,7 +238,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
             }
         }
         val san = remember(history) { sanOf(moves) }
-        Text(san.chunked(2).mapIndexed { i, p -> "${i + 1}. ${p.joinToString(" ")}" }.joinToString("  "))
+        Text(san.mapIndexed { i, s -> s + (labels[i]?.let { " ($it)" } ?: "") }.chunked(2).mapIndexed { i, p -> "${i + 1}. ${p.joinToString(" ")}" }.joinToString("  "))
     }
 
     if (askResign) AlertDialog(
