@@ -19,6 +19,14 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Bundle official Stockfish 18
+        run: |
+          curl -sfL -o sf.tar https://github.com/official-stockfish/Stockfish/releases/download/sf_18/stockfish-android-armv8.tar
+          echo "e2eca54b0e3189ec7de338133c2b34fa8f5cdec3d2473519b414a5cb6815e768  sf.tar" | sha256sum -c
+          tar xf sf.tar
+          install -D stockfish/stockfish-android-armv8 app/src/main/jniLibs/arm64-v8a/libstockfish.so
+          install -D stockfish/Copying.txt app/src/main/assets/stockfish-GPLv3.txt
+
       - run: gradle testDebugUnitTest assembleDebug --stacktrace
 
       - uses: actions/upload-artifact@v4
