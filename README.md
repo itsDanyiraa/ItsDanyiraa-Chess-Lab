@@ -27,3 +27,8 @@ Remaining milestones:
 ## Licences
 chesslib (Apache-2.0): https://github.com/bhlangonijr/chesslib
 AndroidX / Jetpack Compose and Kotlin (Apache-2.0). JUnit 4 (EPL-1.0, tests only).
+
+## Version 0.3: Chery Tina
+Play the bundled Stockfish 18 offline (64-bit ARM phones). Stockfish is GPLv3; source: https://github.com/official-stockfish/Stockfish/tree/sf_18
+The licence text is packaged in the APK as `assets/stockfish-GPLv3.txt`. The app is distributed under GPLv3 too.
+Replace `app/src/main/res/drawable/chery_tina.xml` with your own `chery_tina.png` for the portrait.

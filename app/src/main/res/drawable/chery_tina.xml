@@ -1,0 +1,9 @@
+<!-- Placeholder portrait. To use your artwork, delete this file and add chery_tina.png here. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="100dp" android:height="100dp" android:viewportWidth="100" android:viewportHeight="100">
+    <path android:fillColor="#4A2480" android:pathData="M62,25C95,15 95,60 80,90C85,60 75,45 62,40ZM22,52a28,32 0,1 1,56 0L74,70L26,70ZM48,22Q45,4 62,8Q52,11 54,22Z"/>
+    <path android:fillColor="#F4CDB8" android:pathData="M30,48Q50,28 70,48Q70,72 50,80Q30,72 30,48Z"/>
+    <path android:fillColor="#8E44EC" android:pathData="M38,52h8v8h-8zM54,52h8v8h-8z"/>
+    <path android:fillColor="#111018" android:pathData="M22,100Q28,78 50,80Q72,78 78,100Z"/>
+    <path android:fillColor="#B9A0FF" android:pathData="M40,80L50,94L60,80L55,80L50,86L45,80Z"/>
+</vector>

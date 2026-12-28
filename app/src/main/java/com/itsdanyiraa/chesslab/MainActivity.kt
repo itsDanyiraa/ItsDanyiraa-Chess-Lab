@@ -19,6 +19,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.github.bhlangonijr.chesslib.Square
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.github.bhlangonijr.chesslib.move.Move
 
 class MainActivity : ComponentActivity() {
@@ -27,7 +30,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFFA77BFF), background = Color(0xFF0B0D1A))) {
-                Surface(Modifier.fillMaxSize()) { GameScreen() }
+                Surface(Modifier.fillMaxSize()) { App() }
             }
         }
     }
@@ -36,7 +39,7 @@ class MainActivity : ComponentActivity() {
 private fun words(s: String) = s.split(" ").filter { it.isNotEmpty() }
 
 @Composable
-fun GameScreen() {
+fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("game", 0) }
     val vibrator = remember { context.getSystemService(Vibrator::class.java) }
@@ -58,6 +61,14 @@ fun GameScreen() {
     val board = remember(history) { boardOf(moves) }
     val legal = remember(history, resigned) { if (isOver(board) || resigned.isNotEmpty()) emptyList() else board.legalMoves() }
 
+    val white = remember { prefs.getBoolean("white", true) }
+    val level = remember { Level.entries[prefs.getInt("level", 2)] }
+    val engine = remember { Engine(context.applicationInfo.nativeLibraryDir) }
+    DisposableEffect(Unit) { onDispose { engine.close() } }
+    val aiTurn = ai && legal.isNotEmpty() && (board.sideToMove.name == "WHITE") != white
+    var eval by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+
     fun clear() { selected = null; promotions = emptyList() }
     fun buzz(vararg timings: Long) {
         if (strength == 0) return
@@ -77,7 +88,16 @@ fun GameScreen() {
         }
         history = next.joinToString(" "); redo = ""; clear()
     }
+    LaunchedEffect(history, resigned) {
+        if (aiTurn) try {
+            val reply = withContext(Dispatchers.IO) { engine.think(moves, level) }
+            eval = reply.eval
+            play(legal.first { it.toString() == reply.move })
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { error = "Stockfish failed: ${e.message}" }
+    }
     fun tap(sq: Square) {
+        if (aiTurn) return
         val hits = legal.filter { it.from == selected && it.to == sq }
         when {
             hits.size == 1 -> play(hits[0])
@@ -88,8 +108,17 @@ fun GameScreen() {
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp).verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("ItsDanyiraa Chess Lab", style = MaterialTheme.typography.headlineSmall)
-        Text("One Mind. Many Worlds.", color = MaterialTheme.colorScheme.primary)
+        TextButton(onClick = onMenu) { Text("\u2190 Menu") }
+        if (ai) {
+            Portrait(72)
+            Text("CHERY TINA \u00B7 ${level.label}", style = MaterialTheme.typography.titleMedium)
+            if (aiTurn && error.isEmpty()) {
+                Text("Chery Tina is thinking\u2026", color = MaterialTheme.colorScheme.primary)
+                LinearProgressIndicator()
+            }
+            if (eval.isNotEmpty()) Text("Evaluation (White): $eval")
+            if (error.isNotEmpty()) Text(error, color = Color(0xFFFF5C5C))
+        }
         Text(if (resigned.isEmpty()) statusOf(board)
             else "$resigned resigned: " + (if (resigned == "White") "Black" else "White") + " wins",
             Modifier.padding(8.dp))
@@ -103,8 +132,9 @@ fun GameScreen() {
             Column {
                 for (row in 0..7) Row {
                     for (col in 0..7) {
-                        val rank = if (flipped) row else 7 - row
-                        val file = if (flipped) 7 - col else col
+                        val turned = flipped != (ai && !white)
+                        val rank = if (turned) row else 7 - row
+                        val file = if (turned) 7 - col else col
                         val sq = Square.squareAt(rank * 8 + file)
                         val piece = board.getPiece(sq)
                         val target = legal.any { it.from == selected && it.to == sq }
@@ -138,15 +168,16 @@ fun GameScreen() {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(enabled = moves.isNotEmpty(), onClick = {
-                redo = (words(redo) + moves.last()).joinToString(" ")
-                history = moves.dropLast(1).joinToString(" "); resigned = ""; clear()
+                val count = if (ai && !aiTurn && moves.size >= 2) 2 else 1
+                redo = if (ai) "" else (words(redo) + moves.last()).joinToString(" ")
+                history = moves.dropLast(count).joinToString(" "); resigned = ""; eval = ""; clear()
             }) { Text("Undo") }
-            TextButton(enabled = redo.isNotEmpty(), onClick = {
+            TextButton(enabled = !ai && redo.isNotEmpty(), onClick = {
                 history = (moves + words(redo).last()).joinToString(" ")
                 redo = words(redo).dropLast(1).joinToString(" "); clear()
             }) { Text("Redo") }
             TextButton(onClick = { flipped = !flipped }) { Text("Flip") }
-            TextButton(onClick = { history = ""; redo = ""; resigned = ""; clear() }) { Text("Restart") }
+            TextButton(onClick = { history = ""; redo = ""; resigned = ""; eval = ""; error = ""; clear() }) { Text("Restart") }
         }
         Row {
             TextButton(enabled = legal.isNotEmpty(), onClick = { askResign = true }) { Text("Resign") }
@@ -161,9 +192,9 @@ fun GameScreen() {
     if (askResign) AlertDialog(
         onDismissRequest = { askResign = false },
         title = { Text("Resign this game?") },
-        text = { Text("The side to move resigns.") },
+        text = { Text(if (ai) "Chery Tina wins." else "The side to move resigns.") },
         confirmButton = { TextButton(onClick = {
-            resigned = if (board.sideToMove.name == "WHITE") "White" else "Black"
+            resigned = if (if (ai) white else board.sideToMove.name == "WHITE") "White" else "Black"
             askResign = false; clear()
         }) { Text("Resign") } },
         dismissButton = { TextButton(onClick = { askResign = false }) { Text("Cancel") } })

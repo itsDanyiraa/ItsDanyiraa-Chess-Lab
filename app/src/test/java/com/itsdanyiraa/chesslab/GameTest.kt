@@ -27,3 +27,10 @@ class GameTest {
     @Test fun checkedKingIsReported() =
         assertEquals("E1", checkedKing(boardOf(m("f2f3 e7e5 g2g4 d8h4")))?.name)
 }
+
+class EngineTest {
+    @Test fun evalIsFromWhitesView() {
+        assertEquals("-0.50", parseEval("info depth 5 score cp 50 nodes 1", false))
+        assertEquals("mate 2", parseEval("info score mate 2", true))
+    }
+}
