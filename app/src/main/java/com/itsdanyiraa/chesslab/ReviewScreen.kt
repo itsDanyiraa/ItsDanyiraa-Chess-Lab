@@ -97,13 +97,17 @@ private fun Analysis(game: Record) {
         }
     }
 
-    val board = boardOf(game.moves.take(shown))
-    Column(Modifier.widthIn(max = 420.dp)) {
+    var reveal by remember(shown) { mutableStateOf(false) }
+    val choice = plies.getOrNull(shown - 1)?.best.orEmpty()
+    val arrowOn = reveal && choice.isNotEmpty()
+    val board = boardOf(game.moves.take(if (arrowOn) shown - 1 else shown))
+    Box(Modifier.widthIn(max = 420.dp)) {
+    Column {
         for (rank in 7 downTo 0) Row {
             for (column in 0..7) {
                 val square = Square.squareAt(rank * 8 + column)
                 val piece = board.getPiece(square)
-                val last = shown > 0 && game.moves[shown - 1].take(4).uppercase().chunked(2).contains(square.name)
+                val last = !arrowOn && shown > 0 && game.moves[shown - 1].take(4).uppercase().chunked(2).contains(square.name)
                 Box(Modifier.weight(1f).aspectRatio(1f).background(
                     if (last) Color(0xFFC9B458) else if ((rank + column) % 2 == 0) Color(0xFF5B4B8A) else Color(0xFFB9B0D6)),
                     contentAlignment = Alignment.Center) {
@@ -118,6 +122,11 @@ private fun Analysis(game: Record) {
             }
         }
     }
+    if (arrowOn) ArrowCanvas(choice, false, Modifier.matchParentSize())
+    }
+    if (choice.isNotEmpty()) TextButton(onClick = { reveal = !reveal }) {
+        Text(if (reveal) "Hide best move" else "Show best move")
+    }
     Row {
         TextButton(enabled = shown > 0, onClick = { shown-- }) { Text("\u25C0 Previous") }
         TextButton(enabled = shown < game.moves.size, onClick = { shown++ }) { Text("Next \u25B6") }
@@ -126,14 +135,14 @@ private fun Analysis(game: Record) {
         val past = game.moves.take(shown - 1)
         fun pawns(cp: Int) = if (kotlin.math.abs(cp) > 9000) "mate" else "%+.2f".format(cp / 100.0)
         Text("Played ${sanOf(game.moves.take(shown)).last()}: ${ply.label}")
-        if (ply.best.isNotEmpty()) Text("Engine's choice: ${sanOf(past + ply.best).last()}")
+        if (arrowOn) Text("Engine's choice: ${sanOf(past + ply.best).last()}. ${idea(past, ply.best)}")
         Text("Evaluation for the mover: ${pawns(ply.before)} \u2192 ${pawns(ply.after)}")
         if (ply.label in listOf("Inaccuracy", "Mistake", "Blunder")) {
             var why by remember(shown) { mutableStateOf("") }
             LaunchedEffect(shown) {
                 why = withContext(Dispatchers.IO) {
                     val moves = game.moves.take(shown)
-                    if (isOver(boardOf(moves))) "" else explain(moves, engine.analyse(moves).move)
+                    if (isOver(boardOf(moves))) "" else hint(moves, engine.analyse(moves).move)
                 }
             }
             Text(why)

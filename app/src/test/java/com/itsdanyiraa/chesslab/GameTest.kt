@@ -49,4 +49,9 @@ class EngineTest {
         assertTrue(game.pgn().endsWith("2. g4 Qh4# 0-1\n"))
         assertTrue(accuracy(0, 0) > 99.0 && accuracy(0, -500) < 30.0)
     }
+
+    @Test fun hintKeepsAnswerSecret() =
+        assertEquals("Careful! Look very closely at your king's safety.", hint("f2f3 e7e5 g2g4".split(" "), "d8h4"))
+
+    @Test fun ideaNamesTheMate() = assertEquals("It's checkmate!", idea("f2f3 e7e5 g2g4".split(" "), "d8h4"))
 }

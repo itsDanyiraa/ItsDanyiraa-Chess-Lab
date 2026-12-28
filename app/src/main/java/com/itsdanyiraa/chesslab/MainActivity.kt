@@ -1,6 +1,10 @@
 package com.itsdanyiraa.chesslab
 
 import android.os.Bundle
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -87,15 +91,22 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         .associate { it.substringBefore("=").toInt() to it.substringAfter("=") }
     val scope = rememberCoroutineScope()
     var arrow by remember(history) { mutableStateOf<String?>(null) }
+    var tips by remember(history) { mutableStateOf<List<Line>>(emptyList()) }
+    var drag by remember(history) { mutableStateOf<Square?>(null) }
+    var finger by remember { mutableStateOf(Offset.Zero) }
+    val dropped = remember { booleanArrayOf(false) }
     fun help(reveal: Boolean) {
         val asked = history
         scope.launch {
             try {
-                val best = withContext(Dispatchers.IO) { engine.analyse(words(asked)) }.move
+                val lines = withContext(Dispatchers.IO) { engine.top(words(asked)) }
+                val best = lines.first().move
                 if (history != asked) return@launch
                 val from = Square.valueOf(best.take(2).uppercase())
-                if (reveal) arrow = best
-                bubble = if (reveal) "I recommend ${sanOf(words(asked) + best).last()}."
+                if (reveal) { arrow = best; tips = lines }
+                bubble = if (reveal) "${sanOf(words(asked) + best).last()}: ${idea(words(asked), best)} " +
+                    lines.first().pv.drop(1).take(2).let { rest -> if (rest.isEmpty()) "" else
+                        " Then maybe " + rest.joinToString(" ") { it.take(2) + "-" + it.drop(2) } + "." }
                 else "Hint: look at your ${board.getPiece(from).pieceType.name.lowercase()}."
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { error = "Stockfish failed: ${e.message}" }
@@ -129,8 +140,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 val label = classify(before.move == moves.last(), before.score, -after.score)
                 marks = (labels + (moves.lastIndex to label)).entries.joinToString(";") { "${it.key}=${it.value}" }
                 prefs.edit().putString("marks", marks).apply()
-                bubble = comment(label, sanOf(past + before.move).last())
-                if (label in listOf("Inaccuracy", "Mistake", "Blunder")) bubble += " " + explain(moves, after.move)
+                bubble = comment(label, moves.size / 2, hint(moves, after.move))
                 val whiteScore = after.score * if (moves.size % 2 == 0) 1 else -1
                 eval = if (kotlin.math.abs(whiteScore) > 9000) "forced mate" else "%+.2f".format(whiteScore / 100.0)
             }
@@ -146,6 +156,10 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = "Stockfish failed: ${e.message}" }
     }
+    LaunchedEffect(history) {
+        if (ai && !aiTurn && legal.isNotEmpty())
+            runCatching { withContext(Dispatchers.IO) { engine.top(moves) } }
+    }
     fun tap(sq: Square) {
         if (aiTurn) return
         val hits = legal.filter { it.from == selected && it.to == sq }
@@ -158,7 +172,8 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
 
     val seen = remember { intArrayOf(moves.size) }
     val slide = remember(history) {
-        val forward = moves.size > seen[0]
+        val forward = moves.size > seen[0] && !dropped[0]
+        dropped[0] = false
         seen[0] = moves.size
         Animatable(if (forward) 0f else 1f)
     }
@@ -181,6 +196,13 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
     val turned = flipped != (ai && !white)
     fun column(sq: Square) = if (turned) 7 - sq.ordinal % 8 else sq.ordinal % 8
     fun line(sq: Square) = if (turned) sq.ordinal / 8 else 7 - sq.ordinal / 8
+    fun squareAt(p: Offset, width: Int): Square? {
+        val c = width / 8f
+        val x = (p.x / c).toInt()
+        val y = (p.y / c).toInt()
+        if (p.x < 0 || p.y < 0 || x > 7 || y > 7) return null
+        return Square.squareAt((if (turned) y else 7 - y) * 8 + if (turned) 7 - x else x)
+    }
     val check = checkedKing(board)
     val status = if (resigned.isNotEmpty())
         "$resigned resigned: " + (if (resigned == "White") "Black" else "White") + " wins"
@@ -229,7 +251,30 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         BoxWithConstraints(Modifier.widthIn(max = minOf(560, LocalConfiguration.current.screenHeightDp / 2).dp).fillMaxWidth()) {
             val cell = maxWidth / 8
             val glyph = with(LocalDensity.current) { (cell * 0.72f).toSp() }
-            Column {
+            Column(Modifier.pointerInput(history, turned, resigned) {
+                detectDragGestures(
+                    onDragStart = { p ->
+                        val sq = squareAt(p, size.width)
+                        if (!aiTurn && legal.any { it.from == sq }) { drag = sq; selected = sq; finger = p }
+                    },
+                    onDrag = { change, _ -> if (drag != null) { change.consume(); finger = change.position } },
+                    onDragCancel = { drag = null },
+                    onDragEnd = {
+                        val from = drag
+                        if (from != null) {
+                            val to = squareAt(finger, size.width)
+                            val hits = legal.filter { it.from == from && it.to == to }
+                            if (hits.size == 1) { dropped[0] = true; drag = null; play(hits[0]) }
+                            else if (hits.size > 1) { drag = null; promotions = hits }
+                            else scope.launch {
+                                val c = size.width / 8f
+                                val home = Offset((column(from) + 0.5f) * c, (line(from) + 0.5f) * c)
+                                animate(Offset.VectorConverter, finger, home, animationSpec = tween(150)) { v, _ -> finger = v }
+                                drag = null
+                            }
+                        }
+                    })
+            }) {
                 for (row in 0..7) Row {
                     for (col in 0..7) {
                         val rank = if (turned) row else 7 - row
@@ -250,7 +295,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                             .border(if (target) 4.dp else 0.dp, if (target) Color(0xFF2EE6A6) else Color.Transparent)
                             .semantics { contentDescription = "${sq.name} ${piece.name}" }
                             .clickable { tap(sq) }) {
-                            Text(if (moving && movers.any { it.second == sq }) "" else symbol, Modifier.align(Alignment.Center), fontSize = glyph,
+                            Text(if (sq == drag || moving && movers.any { it.second == sq }) "" else symbol, Modifier.align(Alignment.Center), fontSize = glyph,
                                 color = if (piece.pieceSide?.name == "WHITE") Color.White else Color.Black)
                             val mark = (if (col == 0) "${rank + 1}" else "") +
                                 (if (row == 7) "${'a' + file}" else "")
@@ -284,25 +329,15 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                     }
                 }
             }
-            arrow?.let { uci ->
-                val from = Square.valueOf(uci.substring(0, 2).uppercase())
-                val to = Square.valueOf(uci.substring(2, 4).uppercase())
-                Canvas(Modifier.size(maxWidth)) {
-                    val c = size.width / 8
-                    fun centre(sq: Square) = Offset((column(sq) + 0.5f) * c, (line(sq) + 0.5f) * c)
-                    val tint = Color(0xCC9B4DFF)
-                    listOf(from, to).forEach {
-                        drawRect(tint, centre(it) - Offset(c / 2, c / 2),
-                            androidx.compose.ui.geometry.Size(c, c), style = Stroke(c * 0.08f))
-                    }
-                    val start = centre(from)
-                    val end = centre(to)
-                    val unit = (end - start) / (end - start).getDistance()
-                    val side = Offset(-unit.y, unit.x)
-                    drawLine(tint, start, end, c * 0.12f, StrokeCap.Round)
-                    listOf(side, -side).forEach {
-                        drawLine(tint, end, end - unit * (c * 0.35f) + it * (c * 0.25f), c * 0.12f, StrokeCap.Round)
-                    }
+            arrow?.let { ArrowCanvas(it, turned, Modifier.size(maxWidth)) }
+            drag?.let { from ->
+                val piece = board.getPiece(from)
+                Box(Modifier.offset {
+                    val half = cell.toPx() / 2
+                    IntOffset((finger.x - half).toInt(), (finger.y - half).toInt())
+                }.size(cell), contentAlignment = Alignment.Center) {
+                    Text(glyphOf(piece), fontSize = glyph,
+                        color = if (piece.pieceSide?.name == "WHITE") Color.White else Color.Black)
                 }
             }
         }
@@ -310,8 +345,15 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally) {
         if (ai) Row {
             TextButton(enabled = !aiTurn && legal.isNotEmpty(), onClick = { help(false) }) { Text("Hint") }
-            TextButton(enabled = !aiTurn && legal.isNotEmpty(), onClick = { help(true) }) { Text("Show best move") }
-            TextButton(enabled = arrow != null, onClick = { arrow = null }) { Text("Hide arrow") }
+            TextButton(enabled = !aiTurn && legal.isNotEmpty(), onClick = { help(true) }) { Text("Show best moves") }
+            TextButton(enabled = arrow != null, onClick = { arrow = null; tips = emptyList() }) { Text("Hide") }
+        }
+        tips.forEachIndexed { i, tip ->
+            val points = tip.score * if (moves.size % 2 == 0) 1 else -1
+            val value = if (kotlin.math.abs(points) > 9000) "mate" else "%+.2f".format(points / 100.0)
+            OutlinedButton(onClick = { arrow = tip.move; bubble = idea(moves, tip.move) }) {
+                Text("${i + 1}. ${sanOf(moves + tip.move).last()}  $value")
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(enabled = moves.isNotEmpty(), onClick = {

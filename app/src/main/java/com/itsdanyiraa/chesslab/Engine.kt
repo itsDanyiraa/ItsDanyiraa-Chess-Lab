@@ -10,7 +10,7 @@ enum class Level(private val title: String, val elo: Int, val slack: Int = 0, va
 }
 
 /** score is in centipawns for the side to move. */
-data class Line(val move: String, val score: Int)
+data class Line(val move: String, val score: Int, val pv: List<String> = emptyList())
 
 fun parseScore(line: String): Int? {
     val (type, number) = Regex("score (cp|mate) (-?\\d+)").find(line)?.destructured ?: return null
@@ -53,7 +53,7 @@ class Engine(private val dir: String) {
             val score = parseScore(text)
             val pv = text.substringAfter(" pv ", "").substringBefore(" ")
             val rank = Regex("multipv (\\d+)").find(text)?.groupValues?.get(1)?.toInt() ?: 1
-            if (score != null && pv.isNotEmpty()) lines[rank] = Line(pv, score)
+            if (score != null && pv.isNotEmpty()) lines[rank] = Line(pv, score, text.substringAfter(" pv ").trim().split(" "))
         }.split(" ")[1]
         return best to lines.values.toList()
     }
@@ -71,12 +71,16 @@ class Engine(private val dir: String) {
         return lines.filter { it.score >= top - level.slack }.random().move
     }
 
-    /** Full-strength analysis used for coaching. */
+    private val cache = HashMap<String, List<Line>>()
+
+    /** Full-strength top lines, cached so a position is only searched once. */
     @Synchronized
-    fun analyse(moves: List<String>): Line {
-        val (best, lines) = search(moves, mapOf("MultiPV" to 1, "UCI_LimitStrength" to false), "depth 12")
-        return Line(best, lines.firstOrNull()?.score ?: 0)
+    fun top(moves: List<String>): List<Line> = cache.getOrPut(moves.joinToString(" ")) {
+        val (best, lines) = search(moves, mapOf("MultiPV" to 3, "UCI_LimitStrength" to false), "depth 11")
+        lines.ifEmpty { listOf(Line(best, 0)) }
     }
+
+    fun analyse(moves: List<String>): Line = top(moves).first()
 
     fun close() {
         closed = true
