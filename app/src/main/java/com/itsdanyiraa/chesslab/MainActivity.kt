@@ -185,6 +185,21 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
     val status = if (resigned.isNotEmpty())
         "$resigned resigned: " + (if (resigned == "White") "Black" else "White") + " wins"
         else statusOf(board)
+    LaunchedEffect(status) {
+        if (moves.isNotEmpty() && (isOver(board) || resigned.isNotEmpty())) {
+            val result = when {
+                resigned == "White" -> "0-1"
+                resigned == "Black" -> "1-0"
+                !board.isMated() -> "1/2-1/2"
+                board.sideToMove.name == "WHITE" -> "0-1"
+                else -> "1-0"
+            }
+            val you = if (ai) "You" else "White"
+            val them = if (ai) "Chery Tina" else "Black"
+            saveGame(context, Record(System.currentTimeMillis(), if (ai && !white) them else you,
+                if (ai && !white) you else them, result, moves))
+        }
+    }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {

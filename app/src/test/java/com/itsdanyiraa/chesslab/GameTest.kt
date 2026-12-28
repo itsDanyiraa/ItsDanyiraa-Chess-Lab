@@ -42,4 +42,11 @@ class EngineTest {
 
     @Test fun explainsMate() =
         assertEquals("It allows checkmate with Qh4#.", explain("f2f3 e7e5 g2g4".split(" "), "d8h4"))
+
+    @Test fun recordRoundTrip() {
+        val game = Record(1L, "You", "Chery Tina", "0-1", "f2f3 e7e5 g2g4 d8h4".split(" "))
+        assertEquals(game, decode(game.encode()))
+        assertTrue(game.pgn().endsWith("2. g4 Qh4# 0-1\n"))
+        assertTrue(accuracy(0, 0) > 99.0 && accuracy(0, -500) < 30.0)
+    }
 }
