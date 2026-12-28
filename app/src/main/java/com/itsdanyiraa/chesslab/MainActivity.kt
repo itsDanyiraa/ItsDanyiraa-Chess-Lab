@@ -72,6 +72,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
     val engine = remember { Engine(context.applicationInfo.nativeLibraryDir) }
     DisposableEffect(Unit) { onDispose { engine.close() } }
     val aiTurn = ai && legal.isNotEmpty() && (board.sideToMove.name == "WHITE") != white
+    var error by remember { mutableStateOf("") }
     var eval by remember { mutableStateOf("") }
     var bubble by remember { mutableStateOf("Your move! Let's see what you've got.") }
     var marks by remember { mutableStateOf(prefs.getString("marks", "")!!) }
@@ -91,7 +92,6 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
             catch (e: Exception) { error = "Stockfish failed: ${e.message}" }
         }
     }
-    var error by remember { mutableStateOf("") }
 
     fun clear() { selected = null; promotions = emptyList() }
     fun buzz(vararg timings: Long) {
