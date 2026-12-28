@@ -1,0 +1,123 @@
+package com.itsdanyiraa.chesslab
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.github.bhlangonijr.chesslib.Square
+import com.github.bhlangonijr.chesslib.move.Move
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = Color(0xFFA77BFF), background = Color(0xFF0B0D1A))) {
+                Surface(Modifier.fillMaxSize()) { GameScreen() }
+            }
+        }
+    }
+}
+
+private fun words(s: String) = s.split(" ").filter { it.isNotEmpty() }
+
+@Composable
+fun GameScreen() {
+    var history by rememberSaveable { mutableStateOf("") }
+    var redo by rememberSaveable { mutableStateOf("") }
+    var flipped by rememberSaveable { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<Square?>(null) }
+    var promotions by remember { mutableStateOf<List<Move>>(emptyList()) }
+
+    val moves = words(history)
+    val board = remember(history) { boardOf(moves) }
+    val legal = remember(history) { if (isOver(board)) emptyList() else board.legalMoves() }
+
+    fun clear() { selected = null; promotions = emptyList() }
+    fun play(m: Move) { history = (moves + m.toString()).joinToString(" "); redo = ""; clear() }
+    fun tap(sq: Square) {
+        val hits = legal.filter { it.from == selected && it.to == sq }
+        when {
+            hits.size == 1 -> play(hits[0])
+            hits.size > 1 -> promotions = hits
+            else -> selected = sq.takeIf { s -> legal.any { it.from == s } }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp).verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("ItsDanyiraa Chess Lab", style = MaterialTheme.typography.headlineSmall)
+        Text("One Mind. Many Worlds.", color = MaterialTheme.colorScheme.primary)
+        Text(statusOf(board), Modifier.padding(8.dp))
+        BoxWithConstraints(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
+            val cell = maxWidth / 8
+            val glyph = with(LocalDensity.current) { (cell * 0.72f).toSp() }
+            Column {
+                for (row in 0..7) Row {
+                    for (col in 0..7) {
+                        val rank = if (flipped) row else 7 - row
+                        val file = if (flipped) 7 - col else col
+                        val sq = Square.squareAt(rank * 8 + file)
+                        val piece = board.getPiece(sq)
+                        val target = legal.any { it.from == selected && it.to == sq }
+                        val base = if ((rank + file) % 2 == 0) Color(0xFF5B4B8A) else Color(0xFFB9B0D6)
+                        val symbol = when (piece.pieceType?.name) {
+                            "KING" -> "\u265A"; "QUEEN" -> "\u265B"; "ROOK" -> "\u265C"
+                            "BISHOP" -> "\u265D"; "KNIGHT" -> "\u265E"; "PAWN" -> "\u265F\uFE0E"
+                            else -> ""
+                        }
+                        Box(Modifier.size(cell)
+                            .background(if (sq == selected) Color(0xFFE0B84C) else base)
+                            .border(if (target) 4.dp else 0.dp, if (target) Color(0xFF2EE6A6) else Color.Transparent)
+                            .semantics { contentDescription = "${sq.name} ${piece.name}" }
+                            .clickable { tap(sq) }) {
+                            Text(symbol, Modifier.align(Alignment.Center), fontSize = glyph,
+                                color = if (piece.pieceSide?.name == "WHITE") Color.White else Color.Black)
+                            val mark = (if (col == 0) "${rank + 1}" else "") +
+                                (if (row == 7) "${'a' + file}" else "")
+                            Text(mark, Modifier.align(Alignment.BottomStart).padding(start = 2.dp),
+                                color = Color.Black, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(enabled = moves.isNotEmpty(), onClick = {
+                redo = (words(redo) + moves.last()).joinToString(" ")
+                history = moves.dropLast(1).joinToString(" "); clear()
+            }) { Text("Undo") }
+            TextButton(enabled = redo.isNotEmpty(), onClick = {
+                history = (moves + words(redo).last()).joinToString(" ")
+                redo = words(redo).dropLast(1).joinToString(" "); clear()
+            }) { Text("Redo") }
+            TextButton(onClick = { flipped = !flipped }) { Text("Flip") }
+            TextButton(onClick = { history = ""; redo = ""; clear() }) { Text("Restart") }
+        }
+        val san = remember(history) { sanOf(moves) }
+        Text(san.chunked(2).mapIndexed { i, p -> "${i + 1}. ${p.joinToString(" ")}" }.joinToString("  "))
+    }
+
+    if (promotions.isNotEmpty()) AlertDialog(
+        onDismissRequest = { clear() },
+        confirmButton = {},
+        title = { Text("Promote to") },
+        text = {
+            Column {
+                promotions.forEach { m ->
+                    TextButton(onClick = { play(m) }) { Text(m.promotion.pieceType.name) }
+                }
+            }
+        })
+}

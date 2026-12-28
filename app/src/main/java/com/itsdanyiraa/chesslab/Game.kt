@@ -1,0 +1,33 @@
+package com.itsdanyiraa.chesslab
+
+import com.github.bhlangonijr.chesslib.Board
+import com.github.bhlangonijr.chesslib.move.Move
+import com.github.bhlangonijr.chesslib.move.MoveList
+
+/** Replays UCI moves from the start so repetition history is preserved. */
+fun boardOf(moves: List<String>): Board = Board().also { b ->
+    moves.forEach { uci -> b.doMove(b.legalMoves().first { it.toString() == uci }) }
+}
+
+fun sanOf(moves: List<String>): List<String> {
+    val board = Board()
+    val list = MoveList()
+    moves.forEach { uci ->
+        val move: Move = board.legalMoves().first { it.toString() == uci }
+        list.add(move)
+        board.doMove(move)
+    }
+    return list.toSanArray().toList()
+}
+
+fun statusOf(b: Board): String = when {
+    b.isMated() -> "Checkmate: " + (if (b.sideToMove.name == "WHITE") "Black" else "White") + " wins"
+    b.isStaleMate() -> "Draw by stalemate"
+    b.isInsufficientMaterial() -> "Draw: insufficient material"
+    b.isRepetition() -> "Draw by repetition"
+    b.halfMoveCounter >= 100 -> "Draw by fifty-move rule"
+    else -> (if (b.sideToMove.name == "WHITE") "White" else "Black") +
+        " to move" + if (b.isKingAttacked()) " (check)" else ""
+}
+
+fun isOver(b: Board) = b.isMated() || b.isDraw()

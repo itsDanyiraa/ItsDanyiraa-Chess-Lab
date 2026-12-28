@@ -1,0 +1,21 @@
+package com.itsdanyiraa.chesslab
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class GameTest {
+    private fun m(s: String) = s.split(" ")
+    private fun legal(s: String) = boardOf(m(s)).legalMoves().map { it.toString() }
+
+    @Test fun checkmate() =
+        assertEquals("Checkmate: Black wins", statusOf(boardOf(m("f2f3 e7e5 g2g4 d8h4"))))
+
+    @Test fun castling() = assertTrue("e1g1" in legal("e2e4 e7e5 g1f3 b8c6 f1c4 g8f6"))
+
+    @Test fun enPassant() = assertTrue("e5d6" in legal("e2e4 a7a6 e4e5 d7d5"))
+
+    @Test fun repetition() {
+        val cycle = "g1f3 g8f6 f3g1 f6g8"
+        assertTrue(isOver(boardOf(m("$cycle $cycle"))))
+    }
+}
