@@ -13,7 +13,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.shape.CircleShape
 import kotlinx.coroutines.launch
-import com.github.bhlangonijr.chesslib.Side
 import com.github.bhlangonijr.chesslib.Piece
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateContentSize
@@ -135,22 +134,26 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         if (aiTurn) try {
             if (moves.isNotEmpty()) {
                 val past = moves.dropLast(1)
-                val (before, after) = withContext(Dispatchers.IO) { engine.analyse(past) to engine.analyse(moves) }
-                val label = classify(before.move == moves.last(), before.score, -after.score)
+                val (lines, after) = withContext(Dispatchers.IO) { engine.top(past) to engine.analyse(moves) }
+                val before = lines.first()
+                val label = rate(moves, lines, -after.score)
                 marks = (labels + (moves.lastIndex to label)).entries.joinToString(";") { "${it.key}=${it.value}" }
                 prefs.edit().putString("marks", marks).apply()
-                bubble = comment(label, moves.size / 2, hint(moves, after.move))
+                bubble = coach(moves, label, before.score, -after.score, after.move)
+                if (past.isNotEmpty()) {
+                    val earlier = withContext(Dispatchers.IO) { engine.top(past.dropLast(1)) }
+                    val theirs = rate(past, earlier, -before.score)
+                    marks = marks + ";${past.lastIndex}=$theirs"
+                    prefs.edit().putString("marks", marks).apply()
+                }
                 val whiteScore = after.score * if (moves.size % 2 == 0) 1 else -1
                 eval = if (kotlin.math.abs(whiteScore) > 9000) "forced mate" else "%+.2f".format(whiteScore / 100.0)
             }
             val reply = withContext(Dispatchers.IO) { engine.think(moves, level) }
             val next = boardOf(moves + reply)
-            val queen = if (white) Piece.WHITE_QUEEN else Piece.BLACK_QUEEN
-            val enemy = if (white) Side.BLACK else Side.WHITE
             if (next.isMated()) bubble = "Checkmate. Good game!"
             else if (next.isKingAttacked()) bubble += " Check! You must get your King out of it."
-            else if (next.getPieceLocation(queen).any { next.squareAttackedBy(it, enemy) != 0L })
-                bubble += " Careful! Your Queen is under attack."
+            else threat(next)?.let { bubble += " " + say(it.first) }
             play(legal.first { it.toString() == reply })
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = "Stockfish failed: ${e.message}" }
@@ -164,6 +167,12 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { null }
         bar = value?.let { key to it }
+        if (moves.isNotEmpty() && value != null) runCatching {
+            val prior = withContext(Dispatchers.IO) { engine.top(moves.dropLast(1)) }
+            val mine = value * if (moves.size % 2 == 1) 1 else -1
+            marks = marks + ";${moves.lastIndex}=" + rate(moves, prior, mine)
+            prefs.edit().putString("marks", marks).apply()
+        }
     }
     fun tap(sq: Square) {
         if (aiTurn) return
@@ -232,12 +241,12 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally) {
         TextButton(onClick = onMenu) { Text("\u2190 Menu") }
         // Fixed height: nothing in here can push the board.
-        Column(Modifier.height(150.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.height(176.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (check != null && !board.isMated()) "CHECK! $status" else status,
                 color = if (check != null) Color(0xFFFF5C5C) else Color.Unspecified)
             if (ai) Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Portrait(64)
+                    Portrait(124)
                     Text(if (aiTurn && error.isEmpty()) "Thinking\u2026" else eval,
                         style = MaterialTheme.typography.labelSmall)
                 }
@@ -422,6 +431,10 @@ private fun glyphOf(piece: Piece) = when (piece.pieceType?.name) {
 private fun badgeOf(label: String) = when (label) {
     "Best" -> "\u2605" to Color(0xFF2E9E5B)
     "Excellent", "Good" -> "\u2713" to Color(0xFF3B7DD8)
+    "Brilliant" -> "!!" to Color(0xFF00A6A6)
+    "Great" -> "!" to Color(0xFF2F6FED)
+    "Book" -> "B" to Color(0xFF8D6E63)
+    "Miss" -> "\u00D7" to Color(0xFF8E24AA)
     "Inaccuracy" -> "?!" to Color(0xFFB8860B)
     "Mistake" -> "?" to Color(0xFFE06C1F)
     else -> "??" to Color(0xFFD32F2F)

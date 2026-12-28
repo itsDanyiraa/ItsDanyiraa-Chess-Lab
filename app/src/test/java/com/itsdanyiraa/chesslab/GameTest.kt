@@ -50,8 +50,14 @@ class EngineTest {
         assertTrue(accuracy(0, 0) > 99.0 && accuracy(0, -500) < 30.0)
     }
 
-    @Test fun hintKeepsAnswerSecret() =
-        assertEquals("Careful! Look very closely at your king's safety.", hint("f2f3 e7e5 g2g4".split(" "), "d8h4"))
+    @Test fun hangingQueenIsSeen() =
+        assertEquals("queen", hanging(boardOf("e2e4 e7e5 d1h5 b8c6 h5g5".split(" ")))?.first)
+
+    @Test fun defendedPawnIsNotHanging() = assertTrue(hanging(boardOf("e2e4 e7e5 g1f3 b8c6".split(" "))) == null)
+
+    @Test fun threatOnYourTurn() = assertEquals("pawn", threat(boardOf("e2e4 d7d5".split(" ")))?.first)
+
+    @Test fun missedWin() = assertEquals("Miss", classify(false, 500, 20))
 
     @Test fun ideaNamesTheMate() = assertEquals("It's checkmate!", idea("f2f3 e7e5 g2g4".split(" "), "d8h4"))
 
@@ -60,4 +66,18 @@ class EngineTest {
         assertTrue(terminalScore(boardOf(emptyList())) == null)
         assertTrue(winChance(0) == 50.0 && winChance(10000) > 99.0 && winChance(-10000) < 1.0)
     }
+
+    @Test fun openingMovesAreBook() = assertEquals("Book", rate("e2e4 c7c5".split(" "), listOf(Line("c7c5", 0)), 0))
+
+    @Test fun onlyGoodMoveIsGreat() =
+        assertEquals("Great", rate("a2a3".split(" "), listOf(Line("a2a3", 100), Line("h2h3", -100)), 100))
+
+    @Test fun soundSacrificeIsBrilliant() = assertEquals("Brilliant",
+        rate("e2e4 e7e5 f1c4 b8c6 c4f7".split(" "), listOf(Line("c4f7", 50), Line("g1f3", 40)), 50))
+
+    @Test fun pinIsFound() =
+        assertEquals("pin", motifs("e2e4 d7d6 d2d4 b8c6 f1b5".split(" ")).firstOrNull()?.first)
+
+    @Test fun forkIsFound() =
+        assertEquals("fork", motifs("e2e4 e7e5 b1c3 a7a6 c3d5 a6a5 d5c7".split(" ")).firstOrNull()?.first)
 }

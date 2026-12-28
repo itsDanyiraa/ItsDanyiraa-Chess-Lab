@@ -28,7 +28,7 @@ fun saveGame(context: Context, record: Record) {
     if (loadGames(context).lastOrNull()?.moves != record.moves) file(context).appendText(record.encode() + "\n")
 }
 
-private data class Ply(val label: String, val best: String, val before: Int, val after: Int)
+private data class Ply(val label: String, val best: String, val before: Int, val after: Int, val top: List<String>, val reply: String)
 
 @Composable
 fun ReviewScreen(onMenu: () -> Unit) {
@@ -63,24 +63,27 @@ private fun Analysis(game: Record) {
     var plies by remember { mutableStateOf<List<Ply>>(emptyList()) }
     var shown by remember { mutableStateOf(0) }
     var failed by remember { mutableStateOf(false) }
-    var endBest by remember { mutableStateOf("") }
+    var endTop by remember { mutableStateOf<List<String>>(emptyList()) }
+    var summary by remember { mutableStateOf(false) }
     var turned by remember { mutableStateOf(false) }
 
     LaunchedEffect(game) {
         try {
-            suspend fun look(count: Int): Line = withContext(Dispatchers.IO) {
+            suspend fun look(count: Int): List<Line> = withContext(Dispatchers.IO) {
                 val moves = game.moves.take(count)
                 val board = boardOf(moves)
-                if (isOver(board)) Line("", if (board.isMated()) -10000 else 0) else engine.analyse(moves)
+                if (isOver(board)) listOf(Line("", if (board.isMated()) -10000 else 0)) else engine.top(moves)
             }
             var previous = look(0)
             game.moves.forEachIndexed { i, move ->
                 val next = look(i + 1)
-                val label = classify(previous.move == move, previous.score, -next.score)
-                plies = plies + Ply(label, previous.move, previous.score, -next.score)
+                val first = previous.first()
+                val label = rate(game.moves.take(i + 1), previous, -next.first().score)
+                plies = plies + Ply(label, first.move, first.score, -next.first().score,
+                    previous.map { it.move }, next.first().move)
                 previous = next
             }
-            endBest = previous.move
+            endTop = previous.map { it.move }.filter { it.isNotEmpty() }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { failed = true }
     }
@@ -90,18 +93,25 @@ private fun Analysis(game: Record) {
     else if (plies.size < game.moves.size) {
         Text("Analysing ${plies.size} of ${game.moves.size}\u2026")
         LinearProgressIndicator()
-    } else listOf(game.white, game.black).forEachIndexed { colour, name ->
-        val own = plies.filterIndexed { i, _ -> i % 2 == colour }
-        if (own.isNotEmpty()) {
-            val score = own.map { accuracy(it.before, it.after) }.average()
-            val loss = own.map { (it.before.coerceIn(-1000, 1000) - it.after.coerceIn(-1000, 1000)).coerceAtLeast(0) }.average()
-            val counts = own.groupingBy { it.label }.eachCount().entries.joinToString { "${it.key} ${it.value}" }
-            Text("$name: accuracy ${score.toInt()}%, average loss ${loss.toInt()} cp\n$counts", Modifier.padding(4.dp))
+    } else TextButton(onClick = { summary = !summary }) { Text(if (summary) "Back to moves" else "Game summary") }
+    if (summary) {
+        val winner = when (game.result) { "1-0" -> game.white; "0-1" -> game.black; else -> "Draw" }
+        Text("Winner: $winner\nOpening: ${opening(game.moves)}")
+        listOf(game.white, game.black).forEachIndexed { colour, name ->
+            val own = plies.filterIndexed { i, _ -> i % 2 == colour }
+            if (own.isNotEmpty()) {
+                val score = own.map { accuracy(it.before, it.after) }.average()
+                val loss = own.map { (it.before.coerceIn(-1000, 1000) - it.after.coerceIn(-1000, 1000)).coerceAtLeast(0) }.average()
+                val counts = listOf("Brilliant", "Great", "Book", "Best", "Excellent", "Good", "Inaccuracy", "Mistake", "Blunder", "Miss")
+                    .joinToString("\n") { label -> "$label: ${own.count { it.label == label }}" }
+                Text("$name: accuracy ${score.toInt()}%, average loss ${loss.toInt()} cp\n$counts", Modifier.padding(8.dp))
+            }
         }
+        return
     }
 
     val board = boardOf(game.moves.take(shown))
-    val best = plies.getOrNull(shown)?.best ?: if (shown == game.moves.size) endBest else ""
+    val top = plies.getOrNull(shown)?.top ?: if (shown == game.moves.size) endTop else emptyList()
     val sign = if (shown % 2 == 0) 1 else -1
     val score = terminalScore(board) ?: plies.getOrNull(shown)?.let { it.before * sign }
         ?: plies.getOrNull(shown - 1)?.let { -it.after * sign }
@@ -128,29 +138,32 @@ private fun Analysis(game: Record) {
                 }
             }
         }
-        if (best.isNotEmpty()) ArrowCanvas(listOf(best), turned, Modifier.fillMaxSize())
+        if (top.isNotEmpty()) ArrowCanvas(top, turned, Modifier.fillMaxSize())
     }
-    if (best.isNotEmpty()) Text("Best here: ${sanOf(game.moves.take(shown) + best).last()}")
+    if (top.isNotEmpty()) Text("Candidates: " + top.joinToString(", ") { sanOf(game.moves.take(shown) + it).last() })
     TextButton(onClick = { turned = !turned }) { Text("Flip board") }
     Row {
         TextButton(enabled = shown > 0, onClick = { shown-- }) { Text("\u25C0 Previous") }
         TextButton(enabled = shown < game.moves.size, onClick = { shown++ }) { Text("Next \u25B6") }
     }
     plies.getOrNull(shown - 1)?.let { ply ->
-        val past = game.moves.take(shown - 1)
+        val moves = game.moves.take(shown)
         fun pawns(cp: Int) = if (kotlin.math.abs(cp) > 9000) "mate" else "%+.2f".format(cp / 100.0)
-        Text("Played ${sanOf(game.moves.take(shown)).last()}: ${ply.label}")
-        if (ply.best.isNotEmpty()) Text("Before this move, best was ${sanOf(past + ply.best).last()}. ${idea(past, ply.best)}")
-        Text("Evaluation for the mover: ${pawns(ply.before)} \u2192 ${pawns(ply.after)}")
-        if (ply.label in listOf("Inaccuracy", "Mistake", "Blunder")) {
-            var why by remember(shown) { mutableStateOf("") }
-            LaunchedEffect(shown) {
-                why = withContext(Dispatchers.IO) {
-                    val moves = game.moves.take(shown)
-                    if (isOver(boardOf(moves))) "" else hint(moves, engine.analyse(moves).move)
+        val player = if (shown % 2 == 1) game.white else game.black
+        Text("Move ${(shown + 1) / 2}, $player: ${sanOf(moves).last()} (${ply.label})")
+        Text("Evaluation for $player: ${pawns(ply.before)} \u2192 ${pawns(ply.after)}")
+        if (ply.best.isNotEmpty()) Text("Engine's first choice: ${sanOf(moves.dropLast(1) + ply.best).last()}")
+        Text(explainPlayed(moves, ply.label, ply.best, ply.reply, ply.after), Modifier.padding(8.dp))
+    }
+    val sans = remember(game) { sanOf(game.moves) }
+    sans.indices.chunked(2).forEach { pair ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${pair.first() / 2 + 1}.")
+            pair.forEach { i ->
+                TextButton(onClick = { shown = i + 1 }) {
+                    Text(sans[i] + (plies.getOrNull(i)?.let { " (${it.label})" } ?: ""))
                 }
             }
-            Text(why)
         }
     }
 }
