@@ -31,3 +31,9 @@ fun statusOf(b: Board): String = when {
 }
 
 fun isOver(b: Board) = b.isMated() || b.isDraw()
+
+fun checkedKing(b: Board) = if (b.isKingAttacked()) b.getKingSquare(b.sideToMove) else null
+
+/** Call before the move is made. A pawn changing file onto an empty square is en passant. */
+fun isCapture(b: Board, m: Move) = b.getPiece(m.to).name != "NONE" ||
+    (b.getPiece(m.from).name.endsWith("PAWN") && m.from.name[0] != m.to.name[0])

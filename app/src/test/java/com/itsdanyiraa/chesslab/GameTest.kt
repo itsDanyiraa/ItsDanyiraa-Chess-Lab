@@ -18,4 +18,12 @@ class GameTest {
         val cycle = "g1f3 g8f6 f3g1 f6g8"
         assertTrue(isOver(boardOf(m("$cycle $cycle"))))
     }
+
+    @Test fun enPassantIsCapture() {
+        val b = boardOf(m("e2e4 a7a6 e4e5 d7d5"))
+        assertTrue(isCapture(b, b.legalMoves().first { it.toString() == "e5d6" }))
+    }
+
+    @Test fun checkedKingIsReported() =
+        assertEquals("E1", checkedKing(boardOf(m("f2f3 e7e5 g2g4 d8h4")))?.name)
 }

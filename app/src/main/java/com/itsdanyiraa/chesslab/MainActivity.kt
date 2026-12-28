@@ -1,6 +1,9 @@
 package com.itsdanyiraa.chesslab
 
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
@@ -34,18 +37,46 @@ private fun words(s: String) = s.split(" ").filter { it.isNotEmpty() }
 
 @Composable
 fun GameScreen() {
-    var history by rememberSaveable { mutableStateOf("") }
-    var redo by rememberSaveable { mutableStateOf("") }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("game", 0) }
+    val vibrator = remember { context.getSystemService(Vibrator::class.java) }
+    var history by remember { mutableStateOf(prefs.getString("history", "")!!) }
+    var redo by remember { mutableStateOf(prefs.getString("redo", "")!!) }
+    var resigned by remember { mutableStateOf(prefs.getString("resigned", "")!!) }
+    var strength by remember { mutableStateOf(prefs.getInt("strength", 2)) }
+    var askResign by remember { mutableStateOf(false) }
+    var showMate by remember { mutableStateOf(false) }
+    LaunchedEffect(history, redo, resigned, strength) {
+        prefs.edit().putString("history", history).putString("redo", redo)
+            .putString("resigned", resigned).putInt("strength", strength).apply()
+    }
     var flipped by rememberSaveable { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Square?>(null) }
     var promotions by remember { mutableStateOf<List<Move>>(emptyList()) }
 
     val moves = words(history)
     val board = remember(history) { boardOf(moves) }
-    val legal = remember(history) { if (isOver(board)) emptyList() else board.legalMoves() }
+    val legal = remember(history, resigned) { if (isOver(board) || resigned.isNotEmpty()) emptyList() else board.legalMoves() }
 
     fun clear() { selected = null; promotions = emptyList() }
-    fun play(m: Move) { history = (moves + m.toString()).joinToString(" "); redo = ""; clear() }
+    fun buzz(vararg timings: Long) {
+        if (strength == 0) return
+        val level = if (strength == 1) 80 else 255
+        val levels = IntArray(timings.size) { if (it % 2 == 1) level else 0 }
+        vibrator.vibrate(VibrationEffect.createWaveform(timings, levels, -1))
+    }
+    fun play(m: Move) {
+        val capture = isCapture(board, m)
+        val next = moves + m.toString()
+        val after = boardOf(next)
+        when {
+            after.isMated() -> { buzz(0, 300, 100, 300); showMate = true }
+            after.isKingAttacked() -> buzz(0, 120, 60, 120)
+            capture -> buzz(0, 40, 50, 40)
+            else -> buzz(0, 30)
+        }
+        history = next.joinToString(" "); redo = ""; clear()
+    }
     fun tap(sq: Square) {
         val hits = legal.filter { it.from == selected && it.to == sq }
         when {
@@ -59,7 +90,13 @@ fun GameScreen() {
         horizontalAlignment = Alignment.CenterHorizontally) {
         Text("ItsDanyiraa Chess Lab", style = MaterialTheme.typography.headlineSmall)
         Text("One Mind. Many Worlds.", color = MaterialTheme.colorScheme.primary)
-        Text(statusOf(board), Modifier.padding(8.dp))
+        Text(if (resigned.isEmpty()) statusOf(board)
+            else "$resigned resigned: " + (if (resigned == "White") "Black" else "White") + " wins",
+            Modifier.padding(8.dp))
+        val check = checkedKing(board)
+        val side = if (board.sideToMove.name == "WHITE") "White" else "Black"
+        if (check != null) Text("CHECK! $side King is in danger", color = Color(0xFFFF5C5C),
+            style = MaterialTheme.typography.titleLarge)
         BoxWithConstraints(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
             val cell = maxWidth / 8
             val glyph = with(LocalDensity.current) { (cell * 0.72f).toSp() }
@@ -78,7 +115,13 @@ fun GameScreen() {
                             else -> ""
                         }
                         Box(Modifier.size(cell)
-                            .background(if (sq == selected) Color(0xFFE0B84C) else base)
+                            .background(when {
+                                sq == check -> Color(0xFFE53935)
+                                sq == selected -> Color(0xFFE0B84C)
+                                moves.lastOrNull()?.take(4)?.uppercase()?.chunked(2)?.contains(sq.name) == true ->
+                                    Color(0xFFC9B458)
+                                else -> base
+                            })
                             .border(if (target) 4.dp else 0.dp, if (target) Color(0xFF2EE6A6) else Color.Transparent)
                             .semantics { contentDescription = "${sq.name} ${piece.name}" }
                             .clickable { tap(sq) }) {
@@ -96,18 +139,40 @@ fun GameScreen() {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(enabled = moves.isNotEmpty(), onClick = {
                 redo = (words(redo) + moves.last()).joinToString(" ")
-                history = moves.dropLast(1).joinToString(" "); clear()
+                history = moves.dropLast(1).joinToString(" "); resigned = ""; clear()
             }) { Text("Undo") }
             TextButton(enabled = redo.isNotEmpty(), onClick = {
                 history = (moves + words(redo).last()).joinToString(" ")
                 redo = words(redo).dropLast(1).joinToString(" "); clear()
             }) { Text("Redo") }
             TextButton(onClick = { flipped = !flipped }) { Text("Flip") }
-            TextButton(onClick = { history = ""; redo = ""; clear() }) { Text("Restart") }
+            TextButton(onClick = { history = ""; redo = ""; resigned = ""; clear() }) { Text("Restart") }
+        }
+        Row {
+            TextButton(enabled = legal.isNotEmpty(), onClick = { askResign = true }) { Text("Resign") }
+            TextButton(onClick = { strength = (strength + 1) % 3 }) {
+                Text("Vibration: " + listOf("Off", "Low", "High")[strength])
+            }
         }
         val san = remember(history) { sanOf(moves) }
         Text(san.chunked(2).mapIndexed { i, p -> "${i + 1}. ${p.joinToString(" ")}" }.joinToString("  "))
     }
+
+    if (askResign) AlertDialog(
+        onDismissRequest = { askResign = false },
+        title = { Text("Resign this game?") },
+        text = { Text("The side to move resigns.") },
+        confirmButton = { TextButton(onClick = {
+            resigned = if (board.sideToMove.name == "WHITE") "White" else "Black"
+            askResign = false; clear()
+        }) { Text("Resign") } },
+        dismissButton = { TextButton(onClick = { askResign = false }) { Text("Cancel") } })
+
+    if (showMate) AlertDialog(
+        onDismissRequest = { showMate = false },
+        title = { Text("CHECKMATE") },
+        text = { Text(statusOf(board)) },
+        confirmButton = { TextButton(onClick = { showMate = false }) { Text("View board") } })
 
     if (promotions.isNotEmpty()) AlertDialog(
         onDismissRequest = { clear() },

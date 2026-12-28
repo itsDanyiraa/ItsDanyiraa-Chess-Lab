@@ -9,6 +9,11 @@
 
 Each CI run signs with a new debug key, so uninstall the old version before installing a new one.
 
+## Version 0.2
+Check and checkmate warnings, last-move highlight, vibration (Off/Low/High), resign, auto-save.
+The debug signing key is now fixed in `app/debug.keystore`. It is public in this repository, so only install APKs you built yourself.
+Uninstall 0.1 once before installing 0.2.
+
 ## Status
 Done: two players on one phone, tap-to-move, legal moves, castling, en passant, promotion,
 draw detection, undo/redo, restart, flip, move list.
