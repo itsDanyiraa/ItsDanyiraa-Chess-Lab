@@ -63,6 +63,8 @@ private fun Analysis(game: Record) {
     var plies by remember { mutableStateOf<List<Ply>>(emptyList()) }
     var shown by remember { mutableStateOf(0) }
     var failed by remember { mutableStateOf(false) }
+    var endBest by remember { mutableStateOf("") }
+    var turned by remember { mutableStateOf(false) }
 
     LaunchedEffect(game) {
         try {
@@ -78,6 +80,7 @@ private fun Analysis(game: Record) {
                 plies = plies + Ply(label, previous.move, previous.score, -next.score)
                 previous = next
             }
+            endBest = previous.move
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { failed = true }
     }
@@ -97,36 +100,38 @@ private fun Analysis(game: Record) {
         }
     }
 
-    var reveal by remember(shown) { mutableStateOf(false) }
-    val choice = plies.getOrNull(shown - 1)?.best.orEmpty()
-    val arrowOn = reveal && choice.isNotEmpty()
-    val board = boardOf(game.moves.take(if (arrowOn) shown - 1 else shown))
-    Box(Modifier.widthIn(max = 420.dp)) {
-    Column {
-        for (rank in 7 downTo 0) Row {
-            for (column in 0..7) {
-                val square = Square.squareAt(rank * 8 + column)
-                val piece = board.getPiece(square)
-                val last = !arrowOn && shown > 0 && game.moves[shown - 1].take(4).uppercase().chunked(2).contains(square.name)
-                Box(Modifier.weight(1f).aspectRatio(1f).background(
-                    if (last) Color(0xFFC9B458) else if ((rank + column) % 2 == 0) Color(0xFF5B4B8A) else Color(0xFFB9B0D6)),
-                    contentAlignment = Alignment.Center) {
-                    val symbol = when (piece.pieceType?.name) {
-                        "KING" -> "\u265A"; "QUEEN" -> "\u265B"; "ROOK" -> "\u265C"
-                        "BISHOP" -> "\u265D"; "KNIGHT" -> "\u265E"; "PAWN" -> "\u265F\uFE0E"
-                        else -> ""
+    val board = boardOf(game.moves.take(shown))
+    val best = plies.getOrNull(shown)?.best ?: if (shown == game.moves.size) endBest else ""
+    val sign = if (shown % 2 == 0) 1 else -1
+    val score = terminalScore(board) ?: plies.getOrNull(shown)?.let { it.before * sign }
+        ?: plies.getOrNull(shown - 1)?.let { -it.after * sign }
+    BoardFrame(turned, score, false, Modifier.widthIn(max = 448.dp).fillMaxWidth()) {
+        Column {
+            for (row in 0..7) Row(Modifier.weight(1f)) {
+                for (col in 0..7) {
+                    val rank = if (turned) row else 7 - row
+                    val file = if (turned) 7 - col else col
+                    val square = Square.squareAt(rank * 8 + file)
+                    val piece = board.getPiece(square)
+                    val last = shown > 0 && game.moves[shown - 1].take(4).uppercase().chunked(2).contains(square.name)
+                    Box(Modifier.weight(1f).fillMaxHeight().background(
+                        if (last) Color(0xFFC9B458) else if ((rank + file) % 2 == 0) Color(0xFF5B4B8A) else Color(0xFFB9B0D6)),
+                        contentAlignment = Alignment.Center) {
+                        val symbol = when (piece.pieceType?.name) {
+                            "KING" -> "\u265A"; "QUEEN" -> "\u265B"; "ROOK" -> "\u265C"
+                            "BISHOP" -> "\u265D"; "KNIGHT" -> "\u265E"; "PAWN" -> "\u265F\uFE0E"
+                            else -> ""
+                        }
+                        Text(symbol, fontSize = 30.sp,
+                            color = if (piece.pieceSide?.name == "WHITE") Color.White else Color.Black)
                     }
-                    Text(symbol, fontSize = 30.sp,
-                        color = if (piece.pieceSide?.name == "WHITE") Color.White else Color.Black)
                 }
             }
         }
+        if (best.isNotEmpty()) ArrowCanvas(listOf(best), turned, Modifier.fillMaxSize())
     }
-    if (arrowOn) ArrowCanvas(choice, false, Modifier.matchParentSize())
-    }
-    if (choice.isNotEmpty()) TextButton(onClick = { reveal = !reveal }) {
-        Text(if (reveal) "Hide best move" else "Show best move")
-    }
+    if (best.isNotEmpty()) Text("Best here: ${sanOf(game.moves.take(shown) + best).last()}")
+    TextButton(onClick = { turned = !turned }) { Text("Flip board") }
     Row {
         TextButton(enabled = shown > 0, onClick = { shown-- }) { Text("\u25C0 Previous") }
         TextButton(enabled = shown < game.moves.size, onClick = { shown++ }) { Text("Next \u25B6") }
@@ -135,7 +140,7 @@ private fun Analysis(game: Record) {
         val past = game.moves.take(shown - 1)
         fun pawns(cp: Int) = if (kotlin.math.abs(cp) > 9000) "mate" else "%+.2f".format(cp / 100.0)
         Text("Played ${sanOf(game.moves.take(shown)).last()}: ${ply.label}")
-        if (arrowOn) Text("Engine's choice: ${sanOf(past + ply.best).last()}. ${idea(past, ply.best)}")
+        if (ply.best.isNotEmpty()) Text("Before this move, best was ${sanOf(past + ply.best).last()}. ${idea(past, ply.best)}")
         Text("Evaluation for the mover: ${pawns(ply.before)} \u2192 ${pawns(ply.after)}")
         if (ply.label in listOf("Inaccuracy", "Mistake", "Blunder")) {
             var why by remember(shown) { mutableStateOf("") }

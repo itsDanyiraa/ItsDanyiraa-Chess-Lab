@@ -13,12 +13,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.shape.CircleShape
+import android.graphics.BitmapFactory
 import androidx.compose.ui.unit.dp
 
+private var portrait: ImageBitmap? = null
+
+/** Shows app/src/main/assets/chery_tina.png when present, otherwise a plain name tag. */
 @Composable
-fun Portrait(size: Int) =
-    Image(painterResource(R.drawable.chery_tina), "Chery Tina", Modifier.size(size.dp))
+fun Portrait(size: Int) {
+    val context = LocalContext.current
+    val image = remember {
+        portrait ?: runCatching {
+            context.assets.open("chery_tina.png").use { BitmapFactory.decodeStream(it).asImageBitmap() }
+        }.getOrNull().also { portrait = it }
+    }
+    if (image != null) Image(image, "Chery Tina", Modifier.size(size.dp), contentScale = ContentScale.Fit)
+    else Box(Modifier.size(size.dp).background(Color(0xFF3B1470), CircleShape), contentAlignment = Alignment.Center) {
+        Text("CT", style = MaterialTheme.typography.titleMedium)
+    }
+}
 
 @Composable
 fun App() {

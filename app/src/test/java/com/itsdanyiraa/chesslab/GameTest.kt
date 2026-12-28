@@ -54,4 +54,10 @@ class EngineTest {
         assertEquals("Careful! Look very closely at your king's safety.", hint("f2f3 e7e5 g2g4".split(" "), "d8h4"))
 
     @Test fun ideaNamesTheMate() = assertEquals("It's checkmate!", idea("f2f3 e7e5 g2g4".split(" "), "d8h4"))
+
+    @Test fun finishedPositionScores() {
+        assertEquals(-10000, terminalScore(boardOf("f2f3 e7e5 g2g4 d8h4".split(" "))))
+        assertTrue(terminalScore(boardOf(emptyList())) == null)
+        assertTrue(winChance(0) == 50.0 && winChance(10000) > 99.0 && winChance(-10000) < 1.0)
+    }
 }

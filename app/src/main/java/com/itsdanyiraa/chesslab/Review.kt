@@ -27,3 +27,10 @@ fun accuracy(before: Int, after: Int): Double {
     val drop = (winChance(before) - winChance(after)).coerceAtLeast(0.0)
     return (103.1668 * exp(-0.04354 * drop) - 3.1669).coerceIn(0.0, 100.0)
 }
+
+/** White's view of a finished position, or null if the engine is needed. */
+fun terminalScore(board: com.github.bhlangonijr.chesslib.Board): Int? = when {
+    board.isMated() -> if (board.sideToMove.name == "WHITE") -10000 else 10000
+    isOver(board) -> 0
+    else -> null
+}

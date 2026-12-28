@@ -90,7 +90,6 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
     val labels = marks.split(";").filter { "=" in it }
         .associate { it.substringBefore("=").toInt() to it.substringAfter("=") }
     val scope = rememberCoroutineScope()
-    var arrow by remember(history) { mutableStateOf<String?>(null) }
     var tips by remember(history) { mutableStateOf<List<Line>>(emptyList()) }
     var drag by remember(history) { mutableStateOf<Square?>(null) }
     var finger by remember { mutableStateOf(Offset.Zero) }
@@ -103,7 +102,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 val best = lines.first().move
                 if (history != asked) return@launch
                 val from = Square.valueOf(best.take(2).uppercase())
-                if (reveal) { arrow = best; tips = lines }
+                if (reveal) tips = lines
                 bubble = if (reveal) "${sanOf(words(asked) + best).last()}: ${idea(words(asked), best)} " +
                     lines.first().pv.drop(1).take(2).let { rest -> if (rest.isEmpty()) "" else
                         " Then maybe " + rest.joinToString(" ") { it.take(2) + "-" + it.drop(2) } + "." }
@@ -156,9 +155,15 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = "Stockfish failed: ${e.message}" }
     }
+    var bar by remember { mutableStateOf<Pair<String, Int>?>(null) }
     LaunchedEffect(history) {
-        if (ai && !aiTurn && legal.isNotEmpty())
-            runCatching { withContext(Dispatchers.IO) { engine.top(moves) } }
+        val key = history
+        val value = terminalScore(board) ?: try {
+            val score = withContext(Dispatchers.IO) { engine.analyse(moves) }.score
+            score * if (moves.size % 2 == 0) 1 else -1
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { null }
+        bar = value?.let { key to it }
     }
     fun tap(sq: Square) {
         if (aiTurn) return
@@ -248,7 +253,8 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 }
             }
         }
-        BoxWithConstraints(Modifier.widthIn(max = minOf(560, LocalConfiguration.current.screenHeightDp / 2).dp).fillMaxWidth()) {
+        BoardFrame(turned, bar?.second, bar?.first != history, Modifier.widthIn(max = minOf(560, LocalConfiguration.current.screenHeightDp / 2).dp).fillMaxWidth()) {
+          BoxWithConstraints(Modifier.fillMaxSize()) {
             val cell = maxWidth / 8
             val glyph = with(LocalDensity.current) { (cell * 0.72f).toSp() }
             Column(Modifier.pointerInput(history, turned, resigned) {
@@ -297,10 +303,6 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                             .clickable { tap(sq) }) {
                             Text(if (sq == drag || moving && movers.any { it.second == sq }) "" else symbol, Modifier.align(Alignment.Center), fontSize = glyph,
                                 color = if (piece.pieceSide?.name == "WHITE") Color.White else Color.Black)
-                            val mark = (if (col == 0) "${rank + 1}" else "") +
-                                (if (row == 7) "${'a' + file}" else "")
-                            Text(mark, Modifier.align(Alignment.BottomStart).padding(start = 2.dp),
-                                color = Color.Black, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -329,7 +331,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                     }
                 }
             }
-            arrow?.let { ArrowCanvas(it, turned, Modifier.size(maxWidth)) }
+            if (tips.isNotEmpty()) ArrowCanvas(tips.map { it.move }, turned, Modifier.size(maxWidth))
             drag?.let { from ->
                 val piece = board.getPiece(from)
                 Box(Modifier.offset {
@@ -341,17 +343,18 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 }
             }
         }
+        }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally) {
         if (ai) Row {
             TextButton(enabled = !aiTurn && legal.isNotEmpty(), onClick = { help(false) }) { Text("Hint") }
             TextButton(enabled = !aiTurn && legal.isNotEmpty(), onClick = { help(true) }) { Text("Show best moves") }
-            TextButton(enabled = arrow != null, onClick = { arrow = null; tips = emptyList() }) { Text("Hide") }
+            TextButton(enabled = tips.isNotEmpty(), onClick = { tips = emptyList() }) { Text("Hide") }
         }
         tips.forEachIndexed { i, tip ->
             val points = tip.score * if (moves.size % 2 == 0) 1 else -1
             val value = if (kotlin.math.abs(points) > 9000) "mate" else "%+.2f".format(points / 100.0)
-            OutlinedButton(onClick = { arrow = tip.move; bubble = idea(moves, tip.move) }) {
+            OutlinedButton(onClick = { bubble = idea(moves, tip.move) }) {
                 Text("${i + 1}. ${sanOf(moves + tip.move).last()}  $value")
             }
         }
