@@ -39,4 +39,7 @@ class EngineTest {
         assertEquals("Blunder", classify(false, 30, -600))
         assertEquals(12, Level.entries.size)
     }
+
+    @Test fun explainsMate() =
+        assertEquals("It allows checkmate with Qh4#.", explain("f2f3 e7e5 g2g4".split(" "), "d8h4"))
 }

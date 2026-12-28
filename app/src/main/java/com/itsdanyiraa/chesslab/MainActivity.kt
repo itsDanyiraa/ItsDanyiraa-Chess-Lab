@@ -1,6 +1,13 @@
 package com.itsdanyiraa.chesslab
 
 import android.os.Bundle
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.shape.CircleShape
 import kotlinx.coroutines.launch
 import com.github.bhlangonijr.chesslib.Side
 import com.github.bhlangonijr.chesslib.Piece
@@ -79,6 +86,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
     val labels = marks.split(";").filter { "=" in it }
         .associate { it.substringBefore("=").toInt() to it.substringAfter("=") }
     val scope = rememberCoroutineScope()
+    var arrow by remember(history) { mutableStateOf<String?>(null) }
     fun help(reveal: Boolean) {
         val asked = history
         scope.launch {
@@ -86,6 +94,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 val best = withContext(Dispatchers.IO) { engine.analyse(words(asked)) }.move
                 if (history != asked) return@launch
                 val from = Square.valueOf(best.take(2).uppercase())
+                if (reveal) arrow = best
                 bubble = if (reveal) "I recommend ${sanOf(words(asked) + best).last()}."
                 else "Hint: look at your ${board.getPiece(from).pieceType.name.lowercase()}."
             } catch (e: CancellationException) { throw e }
@@ -121,6 +130,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 marks = (labels + (moves.lastIndex to label)).entries.joinToString(";") { "${it.key}=${it.value}" }
                 prefs.edit().putString("marks", marks).apply()
                 bubble = comment(label, sanOf(past + before.move).last())
+                if (label in listOf("Inaccuracy", "Mistake", "Blunder")) bubble += " " + explain(moves, after.move)
                 val whiteScore = after.score * if (moves.size % 2 == 0) 1 else -1
                 eval = if (kotlin.math.abs(whiteScore) > 9000) "forced mate" else "%+.2f".format(whiteScore / 100.0)
             }
@@ -146,54 +156,74 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp).verticalScroll(rememberScrollState()),
+    val seen = remember { intArrayOf(moves.size) }
+    val slide = remember(history) {
+        val forward = moves.size > seen[0]
+        seen[0] = moves.size
+        Animatable(if (forward) 0f else 1f)
+    }
+    LaunchedEffect(slide) { slide.animateTo(1f, tween(200)) }
+    val moving by remember(slide) { derivedStateOf { slide.value < 1f } }
+    val movers = remember(history) {
+        moves.lastOrNull()?.let { uci ->
+            val from = Square.valueOf(uci.substring(0, 2).uppercase())
+            val to = Square.valueOf(uci.substring(2, 4).uppercase())
+            val list = mutableListOf(from to to)
+            val files = to.ordinal % 8 - from.ordinal % 8
+            if (board.getPiece(to).pieceType?.name == "KING" && kotlin.math.abs(files) == 2) {
+                val start = from.ordinal / 8 * 8
+                list.add(Square.squareAt(start + if (files > 0) 7 else 0) to
+                    Square.squareAt(start + if (files > 0) 5 else 3))
+            }
+            list
+        } ?: emptyList()
+    }
+    val turned = flipped != (ai && !white)
+    fun column(sq: Square) = if (turned) 7 - sq.ordinal % 8 else sq.ordinal % 8
+    fun line(sq: Square) = if (turned) sq.ordinal / 8 else 7 - sq.ordinal / 8
+    val check = checkedKing(board)
+    val status = if (resigned.isNotEmpty())
+        "$resigned resigned: " + (if (resigned == "White") "Black" else "White") + " wins"
+        else statusOf(board)
+
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         TextButton(onClick = onMenu) { Text("\u2190 Menu") }
-        if (ai) {
-            Portrait(72)
-            Text("CHERY TINA \u00B7 ${level.label}", style = MaterialTheme.typography.titleMedium)
-            if (aiTurn && error.isEmpty()) {
-                Text("Chery Tina is thinking\u2026", color = MaterialTheme.colorScheme.primary)
-                LinearProgressIndicator()
-            }
-            Card(Modifier.padding(6.dp).animateContentSize(tween(400))) {
-                Crossfade(if (board.isMated() && !aiTurn && (board.sideToMove.name == "WHITE") != white)
-                    "Well played! You found checkmate." else bubble, animationSpec = tween(400), label = "talk") {
-                    Text(it, Modifier.padding(12.dp))
+        // Fixed height: nothing in here can push the board.
+        Column(Modifier.height(150.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(if (check != null && !board.isMated()) "CHECK! $status" else status,
+                color = if (check != null) Color(0xFFFF5C5C) else Color.Unspecified)
+            if (ai) Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Portrait(64)
+                    Text(if (aiTurn && error.isEmpty()) "Thinking\u2026" else eval,
+                        style = MaterialTheme.typography.labelSmall)
+                }
+                Card(Modifier.padding(6.dp).fillMaxWidth().fillMaxHeight()) {
+                    val talk = if (error.isNotEmpty()) error
+                        else if (board.isMated() && !aiTurn && (board.sideToMove.name == "WHITE") != white)
+                            "Well played! You found checkmate." else bubble
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp)) {
+                        Text("CHERY TINA \u00B7 ${level.label}", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary)
+                        Crossfade(talk, animationSpec = tween(300), label = "talk") { Text(it) }
+                    }
                 }
             }
-            Row {
-                TextButton(enabled = !aiTurn && legal.isNotEmpty(), onClick = { help(false) }) { Text("Hint") }
-                TextButton(enabled = !aiTurn && legal.isNotEmpty(), onClick = { help(true) }) { Text("Show best move") }
-            }
-            if (eval.isNotEmpty()) Text("Evaluation (White): $eval")
-            if (error.isNotEmpty()) Text(error, color = Color(0xFFFF5C5C))
         }
-        Text(if (resigned.isEmpty()) statusOf(board)
-            else "$resigned resigned: " + (if (resigned == "White") "Black" else "White") + " wins",
-            Modifier.padding(8.dp))
-        val check = checkedKing(board)
-        val side = if (board.sideToMove.name == "WHITE") "White" else "Black"
-        if (check != null) Text("CHECK! $side King is in danger", color = Color(0xFFFF5C5C),
-            style = MaterialTheme.typography.titleLarge)
-        BoxWithConstraints(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
+        BoxWithConstraints(Modifier.widthIn(max = minOf(560, LocalConfiguration.current.screenHeightDp / 2).dp).fillMaxWidth()) {
             val cell = maxWidth / 8
             val glyph = with(LocalDensity.current) { (cell * 0.72f).toSp() }
             Column {
                 for (row in 0..7) Row {
                     for (col in 0..7) {
-                        val turned = flipped != (ai && !white)
                         val rank = if (turned) row else 7 - row
                         val file = if (turned) 7 - col else col
                         val sq = Square.squareAt(rank * 8 + file)
                         val piece = board.getPiece(sq)
                         val target = legal.any { it.from == selected && it.to == sq }
                         val base = if ((rank + file) % 2 == 0) Color(0xFF5B4B8A) else Color(0xFFB9B0D6)
-                        val symbol = when (piece.pieceType?.name) {
-                            "KING" -> "\u265A"; "QUEEN" -> "\u265B"; "ROOK" -> "\u265C"
-                            "BISHOP" -> "\u265D"; "KNIGHT" -> "\u265E"; "PAWN" -> "\u265F\uFE0E"
-                            else -> ""
-                        }
+                        val symbol = glyphOf(piece)
                         Box(Modifier.size(cell)
                             .background(when {
                                 sq == check -> Color(0xFFE53935)
@@ -205,7 +235,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                             .border(if (target) 4.dp else 0.dp, if (target) Color(0xFF2EE6A6) else Color.Transparent)
                             .semantics { contentDescription = "${sq.name} ${piece.name}" }
                             .clickable { tap(sq) }) {
-                            Text(symbol, Modifier.align(Alignment.Center), fontSize = glyph,
+                            Text(if (moving && movers.any { it.second == sq }) "" else symbol, Modifier.align(Alignment.Center), fontSize = glyph,
                                 color = if (piece.pieceSide?.name == "WHITE") Color.White else Color.Black)
                             val mark = (if (col == 0) "${rank + 1}" else "") +
                                 (if (row == 7) "${'a' + file}" else "")
@@ -215,6 +245,58 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                     }
                 }
             }
+            if (moving) movers.forEach { (from, to) ->
+                val piece = board.getPiece(to)
+                Box(Modifier.offset {
+                    val c = cell.toPx()
+                    val t = slide.value
+                    IntOffset(((column(from) + (column(to) - column(from)) * t) * c).toInt(),
+                        ((line(from) + (line(to) - line(from)) * t) * c).toInt())
+                }.size(cell), contentAlignment = Alignment.Center) {
+                    Text(glyphOf(piece), fontSize = glyph,
+                        color = if (piece.pieceSide?.name == "WHITE") Color.White else Color.Black)
+                }
+            }
+            val marked = labels.keys.filter { it < moves.size }.maxOrNull()
+            if (marked != null && !moving) {
+                val to = Square.valueOf(moves[marked].substring(2, 4).uppercase())
+                val taken = marked < moves.lastIndex && moves.last().substring(2, 4) == moves[marked].substring(2, 4)
+                if (!taken) {
+                    val (mark, tint) = badgeOf(labels.getValue(marked))
+                    Box(Modifier.offset(cell * column(to) + cell * 0.66f, cell * line(to))
+                        .size(cell * 0.34f).background(tint, CircleShape), contentAlignment = Alignment.Center) {
+                        Text(mark, color = Color.White, fontSize = glyph * 0.25f)
+                    }
+                }
+            }
+            arrow?.let { uci ->
+                val from = Square.valueOf(uci.substring(0, 2).uppercase())
+                val to = Square.valueOf(uci.substring(2, 4).uppercase())
+                Canvas(Modifier.size(maxWidth)) {
+                    val c = size.width / 8
+                    fun centre(sq: Square) = Offset((column(sq) + 0.5f) * c, (line(sq) + 0.5f) * c)
+                    val tint = Color(0xCC9B4DFF)
+                    listOf(from, to).forEach {
+                        drawRect(tint, centre(it) - Offset(c / 2, c / 2),
+                            androidx.compose.ui.geometry.Size(c, c), style = Stroke(c * 0.08f))
+                    }
+                    val start = centre(from)
+                    val end = centre(to)
+                    val unit = (end - start) / (end - start).getDistance()
+                    val side = Offset(-unit.y, unit.x)
+                    drawLine(tint, start, end, c * 0.12f, StrokeCap.Round)
+                    listOf(side, -side).forEach {
+                        drawLine(tint, end, end - unit * (c * 0.35f) + it * (c * 0.25f), c * 0.12f, StrokeCap.Round)
+                    }
+                }
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+        if (ai) Row {
+            TextButton(enabled = !aiTurn && legal.isNotEmpty(), onClick = { help(false) }) { Text("Hint") }
+            TextButton(enabled = !aiTurn && legal.isNotEmpty(), onClick = { help(true) }) { Text("Show best move") }
+            TextButton(enabled = arrow != null, onClick = { arrow = null }) { Text("Hide arrow") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(enabled = moves.isNotEmpty(), onClick = {
@@ -239,6 +321,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         }
         val san = remember(history) { sanOf(moves) }
         Text(san.mapIndexed { i, s -> s + (labels[i]?.let { " ($it)" } ?: "") }.chunked(2).mapIndexed { i, p -> "${i + 1}. ${p.joinToString(" ")}" }.joinToString("  "))
+        }
     }
 
     if (askResign) AlertDialog(
@@ -268,4 +351,18 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 }
             }
         })
+}
+
+private fun glyphOf(piece: Piece) = when (piece.pieceType?.name) {
+    "KING" -> "\u265A"; "QUEEN" -> "\u265B"; "ROOK" -> "\u265C"
+    "BISHOP" -> "\u265D"; "KNIGHT" -> "\u265E"; "PAWN" -> "\u265F\uFE0E"
+    else -> ""
+}
+
+private fun badgeOf(label: String) = when (label) {
+    "Best" -> "\u2605" to Color(0xFF2E9E5B)
+    "Excellent", "Good" -> "\u2713" to Color(0xFF3B7DD8)
+    "Inaccuracy" -> "?!" to Color(0xFFB8860B)
+    "Mistake" -> "?" to Color(0xFFE06C1F)
+    else -> "??" to Color(0xFFD32F2F)
 }
