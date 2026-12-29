@@ -59,7 +59,8 @@ fun App() {
     BackHandler(screen != "menu") { screen = "menu" }
     Box(Modifier.fillMaxSize().background(
         Brush.verticalGradient(listOf(Color(0xFF151A3A), Color(0xFF2A1650), Color(0xFF0B0D1A))))) {
-        if (screen == "profile") ProfileScreen { screen = "menu" }
+        if (screen == "puzzles") PuzzleScreen { screen = "menu" }
+        else if (screen == "profile") ProfileScreen { screen = "menu" }
         else if (screen == "review") ReviewScreen { screen = "menu" }
         else if (screen != "menu") GameScreen(screen == "ai") { screen = "menu" }
         else Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -85,6 +86,7 @@ fun App() {
             Button(onClick = { start(true, true) }) { Text("\u265E Play vs Chery Tina") }
             Button(onClick = { start(false, true) }) { Text("\u265F\uFE0E Local 2 Players / Free Practice") }
             OutlinedButton(onClick = { screen = "review" }) { Text("Saved games & review") }
+            OutlinedButton(onClick = { screen = "puzzles" }) { Text("Puzzles from my mistakes") }
             OutlinedButton(onClick = { screen = "profile" }) { Text("Profile & rival history") }
             if (!prefs.getString("history", "").isNullOrEmpty())
                 TextButton(onClick = { start(prefs.getBoolean("ai", false), false) }) { Text("Continue saved game") }

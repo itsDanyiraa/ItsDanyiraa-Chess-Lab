@@ -163,4 +163,15 @@ class EngineTest {
         assertEquals(2, stats.wins)
         assertEquals(2, stats.streak)
     }
+
+    @Test fun puzzleRoundTrip() {
+        val puzzle = Puzzle("e2e4 e7e5".split(" "), "g1f3", "d1h5", 2, 1)
+        assertEquals(puzzle, decodePuzzle(puzzle.encode()))
+    }
+
+    @Test fun onlyClearLessonsBecomePuzzles() {
+        assertTrue(worthLearning("Blunder", "g1f3", "d1h5", 40, -400))
+        assertTrue(!worthLearning("Blunder", "g1f3", "d1h5", -600, -900))
+        assertTrue(!worthLearning("Good", "g1f3", "d1h5", 40, 0))
+    }
 }

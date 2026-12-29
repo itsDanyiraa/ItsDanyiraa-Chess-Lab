@@ -100,6 +100,11 @@ private fun Analysis(game: Record) {
                 previous = next
             }
             endTop = previous.map { it.move }.filter { it.isNotEmpty() }
+            addPuzzles(context, plies.mapIndexedNotNull { i, ply ->
+                val yours = (if (i % 2 == 0) game.white else game.black) != "Chery Tina"
+                if (yours && worthLearning(ply.label, ply.best, game.moves[i], ply.before, ply.after))
+                    Puzzle(game.moves.take(i), ply.best, game.moves[i]) else null
+            })
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { failed = true }
     }

@@ -1,0 +1,18 @@
+package com.itsdanyiraa.chesslab
+
+/** A position from your own game where the engine found something much better. */
+data class Puzzle(val moves: List<String>, val best: String, val played: String, val tries: Int = 0, val solved: Int = 0) {
+    fun encode() = listOf(moves.joinToString(" "), best, played, tries, solved).joinToString("|")
+}
+
+fun decodePuzzle(line: String): Puzzle? {
+    val p = line.split("|")
+    if (p.size != 5) return null
+    return Puzzle(p[0].split(" ").filter { it.isNotEmpty() }, p[1], p[2],
+        p[3].toIntOrNull() ?: return null, p[4].toIntOrNull() ?: return null)
+}
+
+/** Scores are from the mover's side. Only clear, recoverable lessons become puzzles. */
+fun worthLearning(label: String, best: String, played: String, before: Int, after: Int) =
+    best.isNotEmpty() && best != played && label in listOf("Mistake", "Blunder", "Miss") &&
+        before - after >= 150 && before > -300
