@@ -147,4 +147,7 @@ class EngineTest {
 
     @Test fun avoidsRepeatingWhenAhead() = assertEquals("e2e4", pickWeak("g1f3 g8f6 f3g1 f6g8".split(" "),
         listOf(Line("e2e4", 400), Line("g1f3", 400)), 100) { it.last() })
+
+    @Test fun castlingSlidesKingAndRook() =
+        assertEquals(2, movers("e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1".split(" ")).size)
 }

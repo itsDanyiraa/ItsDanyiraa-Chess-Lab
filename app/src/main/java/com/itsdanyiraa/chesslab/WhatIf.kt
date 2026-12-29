@@ -7,6 +7,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.github.bhlangonijr.chesslib.move.Move
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,46 +57,32 @@ fun WhatIf(game: Record, start: Int, engine: Engine, onExit: () -> Unit) {
     }
     val legal = board.legalMoves()
     val from = picked
+    var promotions by remember(base, tried) { mutableStateOf<List<Move>>(emptyList()) }
+    val context = LocalContext.current
+    val sounds = remember { Sounds(context) }
+    DisposableEffect(Unit) { onDispose { sounds.release() } }
+    fun go(uci: String) { sounds.play(soundFor(line + uci)); tried = tried + uci }
+    fun attempt(a: Square, b: Square?): Boolean {
+        val found = legal.filter { it.from == a && it.to == b }
+        if (found.size > 1) promotions = found
+        if (found.size == 1) go(found[0].toString())
+        return found.size == 1
+    }
     BoardFrame(turned, now?.let { whiteView(it.here.first().score, line.size) }, false,
         Modifier.widthIn(max = 448.dp).fillMaxWidth()) {
-        Column {
-            for (row in 0..7) Row(Modifier.weight(1f)) {
-                for (col in 0..7) {
-                    val rank = if (turned) row else 7 - row
-                    val file = if (turned) 7 - col else col
-                    val square = Square.squareAt(rank * 8 + file)
-                    val piece = board.getPiece(square)
-                    val last = line.lastOrNull()?.take(4)?.uppercase()?.chunked(2)?.contains(square.name) == true
-                    val target = legal.any { it.from == from && it.to == square }
-                    Box(Modifier.weight(1f).fillMaxHeight().background(when {
-                        square == from -> Color(0xFFE0B84C)
-                        target -> Color(0xFF2EE6A6)
-                        last && tried.isNotEmpty() -> Color(0xFF4DB6AC)
-                        last -> Color(0xFFC9B458)
-                        (rank + file) % 2 == 0 -> Color(0xFF5B4B8A)
-                        else -> Color(0xFFB9B0D6)
-                    }).clickable {
-                        val found = legal.filter { it.from == from && it.to == square }
-                        val move = found.firstOrNull { it.toString().endsWith("q") } ?: found.firstOrNull()
-                        if (move != null) tried = tried + move.toString()
-                        else picked = square.takeIf { s -> legal.any { it.from == s } }
-                    }, contentAlignment = Alignment.Center) {
-                        val symbol = when (piece.pieceType?.name) {
-                            "KING" -> "\u265A"; "QUEEN" -> "\u265B"; "ROOK" -> "\u265C"
-                            "BISHOP" -> "\u265D"; "KNIGHT" -> "\u265E"; "PAWN" -> "\u265F\uFE0E"
-                            else -> ""
-                        }
-                        Text(symbol, fontSize = 30.sp,
-                            color = if (piece.pieceSide?.name == "WHITE") Color.White else Color.Black)
-                    }
-                }
-            }
-        }
+        ChessBoard(line, turned, from, legal, checkedKing(board),
+            onTap = { sq -> if (from == null || !legal.any { it.from == from && it.to == sq })
+                picked = sq.takeIf { s -> legal.any { it.from == s } } else attempt(from, sq) },
+            onDragStart = { sq -> val ok = legal.any { it.from == sq }; if (ok) picked = sq; ok },
+            onDrop = { a, b -> attempt(a, b) }) { cell, _, moving ->
+            if (!moving) {
         val candidates = now?.here?.map { it.move }?.filter { it.isNotEmpty() }.orEmpty()
-        if (candidates.isNotEmpty()) ArrowCanvas(candidates, turned, Modifier.fillMaxSize())
+        if (candidates.isNotEmpty()) ArrowCanvas(candidates, turned, Modifier.size(cell * 8))
         val played = game.moves.getOrNull(base)
         if (tried.isEmpty() && played != null && played !in candidates)
-            MarkLayer(listOf(played.take(4)), turned, Color(0xB0FF8A3D), Modifier.fillMaxSize())
+            MarkLayer(listOf(played.take(4)), turned, Color(0xB0FF8A3D), Modifier.size(cell * 8))
+            }
+        }
     }
     Text("Purple: engine ideas. Orange: game move, if different.", style = MaterialTheme.typography.labelSmall)
     Row {
@@ -106,13 +94,14 @@ fun WhatIf(game: Record, start: Int, engine: Engine, onExit: () -> Unit) {
         TextButton(enabled = tried.isNotEmpty(), onClick = { tried = tried.dropLast(1) }) { Text("Undo step") }
         TextButton(enabled = tried.isNotEmpty(), onClick = { tried = emptyList() }) { Text("Clear variation") }
     }
+    if (promotions.isNotEmpty()) PromotionDialog(promotions, { go(it.toString()) }) { promotions = emptyList() }
     if (failed) Text("Stockfish could not analyse this position.")
     else if (now == null) LinearProgressIndicator()
     else {
         val candidates = now.here.filter { it.move.isNotEmpty() }
         if (candidates.isNotEmpty()) Section("Try a move for ${sideName(line.size)}") {
             candidates.forEach {
-                OutlinedButton(onClick = { tried = tried + it.move }) {
+                OutlinedButton(onClick = { go(it.move) }) {
                     Text("${san(line, it.move)}   ${evalText(whiteView(it.score, line.size))}")
                 }
             }
@@ -138,7 +127,7 @@ fun WhatIf(game: Record, start: Int, engine: Engine, onExit: () -> Unit) {
         if (tried.isNotEmpty() && reply.isNotEmpty()) Section("Opponent's Best Response") {
             Text("${sideName(line.size)}: ${san(line, reply)}")
             Text(idea(line, reply))
-            OutlinedButton(onClick = { tried = tried + reply }) { Text("Show it on the board") }
+            OutlinedButton(onClick = { go(reply) }) { Text("Show it on the board") }
         }
         val mine = now.options.firstOrNull { it.title == "Your alternative" }
         val played = now.options.firstOrNull { it.title == "Original game move" }

@@ -99,9 +99,6 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         .associate { it.substringBefore("=").toInt() to it.substringAfter("=") }
     val scope = rememberCoroutineScope()
     var tips by remember(history) { mutableStateOf<List<Line>>(emptyList()) }
-    var drag by remember(history) { mutableStateOf<Square?>(null) }
-    var finger by remember { mutableStateOf(Offset.Zero) }
-    val dropped = remember { booleanArrayOf(false) }
     fun help(reveal: Boolean) {
         val asked = history
         scope.launch {
@@ -222,39 +219,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         }
     }
 
-    val seen = remember { intArrayOf(moves.size) }
-    val slide = remember(history) {
-        val forward = moves.size > seen[0] && !dropped[0]
-        dropped[0] = false
-        seen[0] = moves.size
-        Animatable(if (forward) 0f else 1f)
-    }
-    LaunchedEffect(slide) { slide.animateTo(1f, tween(200)) }
-    val moving by remember(slide) { derivedStateOf { slide.value < 1f } }
-    val movers = remember(history) {
-        moves.lastOrNull()?.let { uci ->
-            val from = Square.valueOf(uci.substring(0, 2).uppercase())
-            val to = Square.valueOf(uci.substring(2, 4).uppercase())
-            val list = mutableListOf(from to to)
-            val files = to.ordinal % 8 - from.ordinal % 8
-            if (board.getPiece(to).pieceType?.name == "KING" && kotlin.math.abs(files) == 2) {
-                val start = from.ordinal / 8 * 8
-                list.add(Square.squareAt(start + if (files > 0) 7 else 0) to
-                    Square.squareAt(start + if (files > 0) 5 else 3))
-            }
-            list
-        } ?: emptyList()
-    }
     val turned = flipped != (ai && !white)
-    fun column(sq: Square) = if (turned) 7 - sq.ordinal % 8 else sq.ordinal % 8
-    fun line(sq: Square) = if (turned) sq.ordinal / 8 else 7 - sq.ordinal / 8
-    fun squareAt(p: Offset, width: Int): Square? {
-        val c = width / 8f
-        val x = (p.x / c).toInt()
-        val y = (p.y / c).toInt()
-        if (p.x < 0 || p.y < 0 || x > 7 || y > 7) return null
-        return Square.squareAt((if (turned) y else 7 - y) * 8 + if (turned) 7 - x else x)
-    }
     val check = checkedKing(board)
     val status = if (resigned.isNotEmpty())
         "$resigned resigned: " + (if (resigned == "White") "Black" else "White") + " wins"
@@ -321,75 +286,26 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
             }
         }
         BoardFrame(turned, bar?.second, bar?.first != history, Modifier.widthIn(max = minOf(560, LocalConfiguration.current.screenHeightDp / 2).dp).fillMaxWidth()) {
-          BoxWithConstraints(Modifier.fillMaxSize()) {
-            val cell = maxWidth / 8
-            val glyph = with(LocalDensity.current) { (cell * 0.72f).toSp() }
-            Column(Modifier.pointerInput(history, turned, resigned) {
-                detectDragGestures(
-                    onDragStart = { p ->
-                        val sq = squareAt(p, size.width)
-                        val mine = sq != null && board.getPiece(sq).pieceSide?.name == if (white) "WHITE" else "BLACK"
-                        if (if (aiTurn) mine else legal.any { it.from == sq }) { drag = sq; selected = sq; finger = p }
-                    },
-                    onDrag = { change, _ -> if (drag != null) { change.consume(); finger = change.position } },
-                    onDragCancel = { drag = null },
-                    onDragEnd = {
-                        val from = drag
-                        if (from != null) {
-                            val to = squareAt(finger, size.width)
-                            val hits = legal.filter { it.from == from && it.to == to }
-                            if (aiTurn) {
-                                if (to != null) { premove(from); premove(to) }
-                                drag = null
-                            } else                            if (hits.size == 1) { dropped[0] = true; drag = null; play(hits[0]) }
-                            else if (hits.size > 1) { drag = null; promotions = hits }
-                            else scope.launch {
-                                val c = size.width / 8f
-                                val home = Offset((column(from) + 0.5f) * c, (line(from) + 0.5f) * c)
-                                animate(Offset.VectorConverter, finger, home, animationSpec = tween(150)) { v, _ -> finger = v }
-                                drag = null
-                            }
-                        }
-                    })
-            }) {
-                for (row in 0..7) Row {
-                    for (col in 0..7) {
-                        val rank = if (turned) row else 7 - row
-                        val file = if (turned) 7 - col else col
-                        val sq = Square.squareAt(rank * 8 + file)
-                        val piece = board.getPiece(sq)
-                        val target = legal.any { it.from == selected && it.to == sq }
-                        val base = if ((rank + file) % 2 == 0) Color(0xFF5B4B8A) else Color(0xFFB9B0D6)
-                        val symbol = glyphOf(piece)
-                        Box(Modifier.size(cell)
-                            .background(when {
-                                sq == check -> Color(0xFFE53935)
-                                sq == selected -> Color(0xFFE0B84C)
-                                moves.lastOrNull()?.take(4)?.uppercase()?.chunked(2)?.contains(sq.name) == true ->
-                                    Color(0xFFC9B458)
-                                else -> base
-                            })
-                            .border(if (target) 4.dp else 0.dp, if (target) Color(0xFF2EE6A6) else Color.Transparent)
-                            .semantics { contentDescription = "${sq.name} ${piece.name}" }
-                            .clickable { tap(sq) }) {
-                            Text(if (sq == drag || moving && movers.any { it.second == sq }) "" else symbol, Modifier.align(Alignment.Center), fontSize = glyph,
-                                color = if (piece.pieceSide?.name == "WHITE") Color.White else Color.Black)
-                        }
+            ChessBoard(moves, turned, selected, legal, check, onTap = { tap(it) },
+                onDragStart = { sq ->
+                    val mine = board.getPiece(sq).pieceSide?.name == if (white) "WHITE" else "BLACK"
+                    val allowed = if (aiTurn) mine else legal.any { it.from == sq }
+                    if (allowed) selected = sq
+                    allowed
+                },
+                onDrop = { from, to ->
+                    if (aiTurn) {
+                        if (to != null) { premove(from); premove(to) }
+                        false
+                    } else {
+                        val hits = legal.filter { it.from == from && it.to == to }
+                        if (hits.size > 1) promotions = hits
+                        if (hits.size == 1) play(hits[0])
+                        hits.size == 1
                     }
-                }
-            }
-            if (moving) movers.forEach { (from, to) ->
-                val piece = board.getPiece(to)
-                Box(Modifier.offset {
-                    val c = cell.toPx()
-                    val t = slide.value
-                    IntOffset(((column(from) + (column(to) - column(from)) * t) * c).toInt(),
-                        ((line(from) + (line(to) - line(from)) * t) * c).toInt())
-                }.size(cell), contentAlignment = Alignment.Center) {
-                    Text(glyphOf(piece), fontSize = glyph,
-                        color = if (piece.pieceSide?.name == "WHITE") Color.White else Color.Black)
-                }
-            }
+                }) { cell, glyph, moving ->
+            fun column(sq: Square) = if (turned) 7 - sq.ordinal % 8 else sq.ordinal % 8
+            fun line(sq: Square) = if (turned) sq.ordinal / 8 else 7 - sq.ordinal / 8
             val marked = labels.keys.filter { it < moves.size }.maxOrNull()
             if (marked != null && !moving) {
                 val to = Square.valueOf(moves[marked].substring(2, 4).uppercase())
@@ -402,21 +318,11 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                     }
                 }
             }
-            if (tips.isNotEmpty()) ArrowCanvas(tips.map { it.move }, turned, Modifier.size(maxWidth))
-            if (queue.isNotEmpty()) MarkLayer(queue, turned, Color(0xB0FF8A3D), Modifier.size(maxWidth))
-            if (drawing || drawn.isNotEmpty()) MarkLayer(drawn, turned, Color(0xC0C77DFF), Modifier.size(maxWidth),
+            if (tips.isNotEmpty()) ArrowCanvas(tips.map { it.move }, turned, Modifier.size(cell * 8))
+            if (queue.isNotEmpty()) MarkLayer(queue, turned, Color(0xB0FF8A3D), Modifier.size(cell * 8))
+            if (drawing || drawn.isNotEmpty()) MarkLayer(drawn, turned, Color(0xC0C77DFF), Modifier.size(cell * 8),
                 if (drawing) ({ mark: String -> drawn = if (mark in drawn) drawn - mark else drawn + mark }) else null)
-            drag?.let { from ->
-                val piece = board.getPiece(from)
-                Box(Modifier.offset {
-                    val half = cell.toPx() / 2
-                    IntOffset((finger.x - half).toInt(), (finger.y - half).toInt())
-                }.size(cell), contentAlignment = Alignment.Center) {
-                    Text(glyphOf(piece), fontSize = glyph,
-                        color = if (piece.pieceSide?.name == "WHITE") Color.White else Color.Black)
-                }
             }
-        }
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally) {
@@ -505,12 +411,6 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 }
             }
         })
-}
-
-private fun glyphOf(piece: Piece) = when (piece.pieceType?.name) {
-    "KING" -> "\u265A"; "QUEEN" -> "\u265B"; "ROOK" -> "\u265C"
-    "BISHOP" -> "\u265D"; "KNIGHT" -> "\u265E"; "PAWN" -> "\u265F\uFE0E"
-    else -> ""
 }
 
 private fun badgeOf(label: String) = when (label) {

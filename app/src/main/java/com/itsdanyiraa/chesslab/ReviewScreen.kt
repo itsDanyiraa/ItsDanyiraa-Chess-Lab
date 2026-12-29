@@ -130,29 +130,9 @@ private fun Analysis(game: Record) {
     val score = terminalScore(board) ?: plies.getOrNull(shown)?.let { it.before * sign }
         ?: plies.getOrNull(shown - 1)?.let { -it.after * sign }
     BoardFrame(turned, score, false, Modifier.widthIn(max = 448.dp).fillMaxWidth()) {
-        Column {
-            for (row in 0..7) Row(Modifier.weight(1f)) {
-                for (col in 0..7) {
-                    val rank = if (turned) row else 7 - row
-                    val file = if (turned) 7 - col else col
-                    val square = Square.squareAt(rank * 8 + file)
-                    val piece = board.getPiece(square)
-                    val last = shown > 0 && game.moves[shown - 1].take(4).uppercase().chunked(2).contains(square.name)
-                    Box(Modifier.weight(1f).fillMaxHeight().background(
-                        if (last) Color(0xFFC9B458) else if ((rank + file) % 2 == 0) Color(0xFF5B4B8A) else Color(0xFFB9B0D6)),
-                        contentAlignment = Alignment.Center) {
-                        val symbol = when (piece.pieceType?.name) {
-                            "KING" -> "\u265A"; "QUEEN" -> "\u265B"; "ROOK" -> "\u265C"
-                            "BISHOP" -> "\u265D"; "KNIGHT" -> "\u265E"; "PAWN" -> "\u265F\uFE0E"
-                            else -> ""
-                        }
-                        Text(symbol, fontSize = 30.sp,
-                            color = if (piece.pieceSide?.name == "WHITE") Color.White else Color.Black)
-                    }
-                }
-            }
+        ChessBoard(game.moves.take(shown), turned) { cell, _, moving ->
+            if (top.isNotEmpty() && !moving) ArrowCanvas(top, turned, Modifier.size(cell * 8))
         }
-        if (top.isNotEmpty()) ArrowCanvas(top, turned, Modifier.fillMaxSize())
     }
     if (top.isNotEmpty()) Text("Candidates: " + top.joinToString(", ") { sanOf(game.moves.take(shown) + it).last() })
     OutlinedButton(onClick = { explore = true }) { Text("What if? Explore from here") }
