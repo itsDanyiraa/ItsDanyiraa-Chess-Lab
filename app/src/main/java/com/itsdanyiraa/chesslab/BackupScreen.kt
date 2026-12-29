@@ -1,0 +1,90 @@
+package com.itsdanyiraa.chesslab
+
+import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+
+private val names = listOf("games.txt", "puzzles.txt")
+
+private fun currentData(context: Context) = Backup(
+    listOf("game", "sound").associateWith { store ->
+        context.getSharedPreferences(store, 0).all.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
+    },
+    names.map { java.io.File(context.filesDir, it) }.filter { it.exists() }.associate { it.name to it.readText() })
+
+private fun restore(context: Context, backup: Backup) {
+    names.forEach { name ->
+        val file = java.io.File(context.filesDir, name)
+        backup.files[name]?.let { file.writeText(it) } ?: file.delete()
+    }
+    listOf("game", "sound").forEach { store ->
+        val edit = context.getSharedPreferences(store, 0).edit().clear()
+        backup.prefs[store].orEmpty().forEach { (key, value) ->
+            when (value) {
+                is Int -> edit.putInt(key, value)
+                is Boolean -> edit.putBoolean(key, value)
+                is Float -> edit.putFloat(key, value)
+                is Long -> edit.putLong(key, value)
+                else -> edit.putString(key, value.toString())
+            }
+        }
+        edit.commit()
+    }
+}
+
+@Composable
+fun BackupScreen(onMenu: () -> Unit) {
+    val context = LocalContext.current
+    var message by remember { mutableStateOf("") }
+    var pending by remember { mutableStateOf<Backup?>(null) }
+    val safety = java.io.File(context.filesDir, "before-restore.bak")
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) message = runCatching {
+            context.contentResolver.openOutputStream(uri, "wt")!!.use {
+                it.write(encodeBackup(currentData(context)).toByteArray())
+            }
+            "Backup saved."
+        }.getOrDefault("The backup could not be saved.")
+    }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            pending = runCatching {
+                context.contentResolver.openInputStream(uri)!!.use { decodeBackup(String(it.readBytes())) }
+            }.getOrNull()
+            message = if (pending == null) "That file is damaged or is not a Chess Lab backup. Nothing changed." else ""
+        }
+    }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = onMenu) { Text("\u2190 Menu") }
+        Text("Backup holds your games, puzzles, rating and settings.")
+        Button(onClick = { save.launch("chess-lab-backup.txt") }) { Text("Export backup") }
+        OutlinedButton(onClick = { open.launch(arrayOf("*/*")) }) { Text("Restore from file") }
+        if (safety.exists()) TextButton(onClick = { pending = decodeBackup(safety.readText()) }) {
+            Text("Undo last restore")
+        }
+        Text(message)
+    }
+    pending?.let { backup ->
+        val count = backup.files["games.txt"].orEmpty().lines().count { it.isNotEmpty() }
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("Replace your current data?") },
+            text = { Text("This backup has $count saved games and rating ${backup.prefs["game"]?.get("rating") ?: 1000}. " +
+                "Current data will be replaced; a safety copy is kept.") },
+            confirmButton = { TextButton(onClick = {
+                message = runCatching {
+                    safety.writeText(encodeBackup(currentData(context)))
+                    restore(context, backup)
+                    "Restored. Close and reopen the app."
+                }.getOrDefault("Restore failed.")
+                pending = null
+            }) { Text("Replace") } },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } })
+    }
+}

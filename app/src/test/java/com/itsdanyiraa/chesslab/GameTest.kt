@@ -174,4 +174,20 @@ class EngineTest {
         assertTrue(!worthLearning("Blunder", "g1f3", "d1h5", -600, -900))
         assertTrue(!worthLearning("Good", "g1f3", "d1h5", 40, 0))
     }
+
+    @Test fun moodFollowsEventsAndPersists() {
+        assertEquals(Mood.FRUSTRATED, nextMood(Mood.CONFIDENT, 400, 0, false, false))
+        assertEquals(Mood.HAPPY, nextMood(Mood.CALM, 0, 400, false, false))
+        assertEquals(Mood.HAPPY, nextMood(Mood.HAPPY, 80, 90, false, false))
+        assertEquals(Mood.CELEBRATING, nextMood(Mood.CALM, 0, 10000, true, true))
+    }
+
+    @Test fun backupRoundTripAndDamage() {
+        val backup = Backup(mapOf("game" to mapOf("rating" to 1040, "adaptive" to true)),
+            mapOf("games.txt" to Record(1L, "You", "Chery Tina", "1-0", listOf("e2e4")).encode()))
+        val text = encodeBackup(backup)
+        assertEquals(backup, decodeBackup(text))
+        assertTrue(decodeBackup(text.dropLast(3)) == null)
+        assertTrue(decodeBackup(text.replaceFirst("|I|", "|S|")) == null)
+    }
 }

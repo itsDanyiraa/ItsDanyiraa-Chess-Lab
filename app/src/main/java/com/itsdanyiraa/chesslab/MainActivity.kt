@@ -176,6 +176,8 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = "Stockfish failed: ${e.message}" }
     }
+    var mood by remember { mutableStateOf(Mood.CALM) }
+    val herScore = remember { intArrayOf(0) }
     var bar by remember { mutableStateOf<Pair<String, Int>?>(null) }
     LaunchedEffect(history) {
         val key = history
@@ -185,6 +187,15 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { null }
         bar = value?.let { key to it }
+        if (ai && value != null) {
+            val hers = if (white) -value else value
+            val next = nextMood(mood, herScore[0], hers, board.isKingAttacked(), isOver(board))
+            herScore[0] = hers
+            // She remarks on a change of mood only if nothing else was said about this move.
+            if (next != mood && !isOver(board) && (inbox.current?.ply ?: 0) < moves.size - 1)
+                inbox.post(next.line(moves.size))
+            mood = next
+        }
         if (moves.isNotEmpty() && value != null) runCatching {
             val prior = withContext(Dispatchers.IO) { engine.top(moves.dropLast(1)) }
             val mine = value * if (moves.size % 2 == 1) 1 else -1
@@ -280,8 +291,10 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 color = if (check != null) Color(0xFFFF5C5C) else Color.Unspecified)
             if (ai) Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Portrait(124)
-                    Text(if (aiTurn && error.isEmpty()) "Thinking\u2026" else eval,
+                    Box(Modifier.border(3.dp, Color(mood.color), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))) {
+                        Portrait(118, mood.title)
+                    }
+                    Text(if (aiTurn && error.isEmpty()) "Thinking\u2026" else "${mood.title}  $eval",
                         style = MaterialTheme.typography.labelSmall)
                 }
                 Card(Modifier.padding(6.dp).fillMaxWidth().fillMaxHeight()) {

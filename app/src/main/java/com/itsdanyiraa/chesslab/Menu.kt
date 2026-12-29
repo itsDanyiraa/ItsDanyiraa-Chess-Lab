@@ -20,20 +20,26 @@ import androidx.compose.foundation.shape.CircleShape
 import android.graphics.BitmapFactory
 import androidx.compose.ui.unit.dp
 
-private var portrait: ImageBitmap? = null
+private val portraits = HashMap<String, ImageBitmap?>()
 
-/** Shows app/src/main/assets/chery_tina.png when present, otherwise a plain name tag. */
+private fun load(context: android.content.Context, name: String): ImageBitmap? {
+    // Missing files are cached too, so they are only looked for once.
+    if (name !in portraits) portraits[name] = runCatching {
+        context.assets.open(name).use { BitmapFactory.decodeStream(it).asImageBitmap() }
+    }.getOrNull()
+    return portraits[name]
+}
+
+/** Uses assets/chery_tina_<mood>.png when you add one, otherwise chery_tina.png. */
 @Composable
-fun Portrait(size: Int) {
+fun Portrait(size: Int, mood: String = "") {
     val context = LocalContext.current
-    val image = remember {
-        portrait ?: runCatching {
-            context.assets.open("chery_tina.png").use { BitmapFactory.decodeStream(it).asImageBitmap() }
-        }.getOrNull().also { portrait = it }
-    }
-    if (image != null) Image(image, "Chery Tina", Modifier.size(size.dp), contentScale = ContentScale.Fit)
-    else Box(Modifier.size(size.dp).background(Color(0xFF3B1470), CircleShape), contentAlignment = Alignment.Center) {
-        Text("CT", style = MaterialTheme.typography.titleMedium)
+    val image = load(context, "chery_tina_${mood.lowercase()}.png") ?: load(context, "chery_tina.png")
+    androidx.compose.animation.Crossfade(image, label = "face") {
+        if (it != null) Image(it, "Chery Tina $mood", Modifier.size(size.dp), contentScale = ContentScale.Fit)
+        else Box(Modifier.size(size.dp).background(Color(0xFF3B1470), CircleShape), contentAlignment = Alignment.Center) {
+            Text("CT", style = MaterialTheme.typography.titleMedium)
+        }
     }
 }
 
@@ -59,7 +65,8 @@ fun App() {
     BackHandler(screen != "menu") { screen = "menu" }
     Box(Modifier.fillMaxSize().background(
         Brush.verticalGradient(listOf(Color(0xFF151A3A), Color(0xFF2A1650), Color(0xFF0B0D1A))))) {
-        if (screen == "puzzles") PuzzleScreen { screen = "menu" }
+        if (screen == "backup") BackupScreen { screen = "menu" }
+        else if (screen == "puzzles") PuzzleScreen { screen = "menu" }
         else if (screen == "profile") ProfileScreen { screen = "menu" }
         else if (screen == "review") ReviewScreen { screen = "menu" }
         else if (screen != "menu") GameScreen(screen == "ai") { screen = "menu" }
@@ -87,6 +94,7 @@ fun App() {
             Button(onClick = { start(false, true) }) { Text("\u265F\uFE0E Local 2 Players / Free Practice") }
             OutlinedButton(onClick = { screen = "review" }) { Text("Saved games & review") }
             OutlinedButton(onClick = { screen = "puzzles" }) { Text("Puzzles from my mistakes") }
+            OutlinedButton(onClick = { screen = "backup" }) { Text("Backup & restore") }
             OutlinedButton(onClick = { screen = "profile" }) { Text("Profile & rival history") }
             if (!prefs.getString("history", "").isNullOrEmpty())
                 TextButton(onClick = { start(prefs.getBoolean("ai", false), false) }) { Text("Continue saved game") }
