@@ -79,5 +79,5 @@ class EngineTest {
         assertEquals("pin", motifs("e2e4 d7d6 d2d4 b8c6 f1b5".split(" ")).firstOrNull()?.first)
 
     @Test fun forkIsFound() =
-        assertEquals("fork", motifs("e2e4 e7e5 b1c3 a7a6 c3d5 a6a5 d5c7".split(" ")).firstOrNull()?.first)
+        assertEquals("fork", motifs("b1c3 e7e5 c3d5 d8h4 d5c7".split(" ")).firstOrNull()?.first)
 }
