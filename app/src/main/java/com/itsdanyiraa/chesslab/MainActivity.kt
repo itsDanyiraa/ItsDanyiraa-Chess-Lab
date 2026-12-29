@@ -90,6 +90,8 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
     LaunchedEffect(inbox.current) {
         inbox.current?.let { kotlinx.coroutines.delay(inbox.millis(it)); inbox.dismiss() }
     }
+    val sounds = remember { Sounds(context) }
+    DisposableEffect(Unit) { onDispose { sounds.release() } }
     var queue by remember { mutableStateOf<List<String>>(emptyList()) }
     var drawing by remember { mutableStateOf(false) }
     var drawn by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -129,6 +131,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         vibrator.vibrate(VibrationEffect.createWaveform(timings, levels, -1))
     }
     fun play(m: Move) {
+        sounds.play(soundFor(moves + m.toString()))
         val capture = isCapture(board, m)
         val next = moves + m.toString()
         val after = boardOf(next)
@@ -259,6 +262,16 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         "$resigned resigned: " + (if (resigned == "White") "Black" else "White") + " wins"
         else statusOf(board)
     LaunchedEffect(status) {
+        if (moves.isNotEmpty() && (isOver(board) || resigned.isNotEmpty())) {
+            kotlinx.coroutines.delay(700)
+            val loser = resigned.ifEmpty {
+                if (!board.isMated()) "" else if (board.sideToMove.name == "WHITE") "White" else "Black"
+            }
+            sounds.play(if (loser.isEmpty()) "draw"
+                else if (ai && loser == (if (white) "White" else "Black")) "lose" else "win")
+        }
+    }
+    LaunchedEffect(status) {
         val mated = board.isMated()
         val youWon = mated && (board.sideToMove.name == "WHITE") != white
         // Her own mating move is announced by herMove.
@@ -285,7 +298,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
             TextButton(onClick = onMenu) { Text("\u2190 Menu") }
             TextButton(onClick = { drawing = !drawing; selected = null }) { Text("Draw: ${if (drawing) "On" else "Off"}") }
             if (drawn.isNotEmpty()) TextButton(onClick = { drawn = emptyList() }) { Text("Clear") }
-            TextButton(onClick = { settings = true }) { Text("\u2699") }
+            TextButton(onClick = { sounds.play("click"); settings = true }) { Text("\u2699") }
         }
         // Fixed height: nothing in here can push the board.
         Column(Modifier.height(176.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -317,7 +330,8 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 detectDragGestures(
                     onDragStart = { p ->
                         val sq = squareAt(p, size.width)
-                        if (!aiTurn && legal.any { it.from == sq }) { drag = sq; selected = sq; finger = p }
+                        val mine = sq != null && board.getPiece(sq).pieceSide?.name == if (white) "WHITE" else "BLACK"
+                        if (if (aiTurn) mine else legal.any { it.from == sq }) { drag = sq; selected = sq; finger = p }
                     },
                     onDrag = { change, _ -> if (drag != null) { change.consume(); finger = change.position } },
                     onDragCancel = { drag = null },
@@ -326,7 +340,10 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                         if (from != null) {
                             val to = squareAt(finger, size.width)
                             val hits = legal.filter { it.from == from && it.to == to }
-                            if (hits.size == 1) { dropped[0] = true; drag = null; play(hits[0]) }
+                            if (aiTurn) {
+                                if (to != null) { premove(from); premove(to) }
+                                drag = null
+                            } else                            if (hits.size == 1) { dropped[0] = true; drag = null; play(hits[0]) }
                             else if (hits.size > 1) { drag = null; promotions = hits }
                             else scope.launch {
                                 val c = size.width / 8f
@@ -437,8 +454,6 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 redo = words(redo).dropLast(1).joinToString(" "); clear()
             }) { Text("Redo") }
         }
-        val san = remember(history) { sanOf(moves) }
-        Text(san.mapIndexed { i, s -> s + (labels[i]?.let { " ($it)" } ?: "") }.chunked(2).mapIndexed { i, p -> "${i + 1}. ${p.joinToString(" ")}" }.joinToString("  "))
         }
     }
 
@@ -446,7 +461,8 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         onDismissRequest = { settings = false },
         title = { Text("Game settings") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                SoundSettings()
                 TextButton(onClick = { settings = false; askRestart = true }) { Text("Restart game") }
                 TextButton(enabled = legal.isNotEmpty(), onClick = { settings = false; askResign = true }) { Text("Resign") }
                 TextButton(onClick = { flipped = !flipped }) { Text("Flip board") }

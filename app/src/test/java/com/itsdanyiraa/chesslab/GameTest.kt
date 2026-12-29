@@ -99,4 +99,11 @@ class EngineTest {
 
     @Test fun checkIsAlwaysAnnounced() =
         assertEquals(true, Persona().herMove("e2e4 f7f6 d2d4 g7g5 d1h5".split(" "), 0)?.second)
+
+    @Test fun soundsMatchMoves() {
+        assertEquals("move", soundFor("e2e4".split(" ")))
+        assertEquals("capture", soundFor("e2e4 d7d5 e4d5".split(" ")))
+        assertEquals("castle", soundFor("e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1".split(" ")))
+        assertEquals("mate", soundFor("f2f3 e7e5 g2g4 d8h4".split(" ")))
+    }
 }
