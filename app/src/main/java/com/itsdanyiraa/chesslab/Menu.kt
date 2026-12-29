@@ -44,20 +44,23 @@ fun App() {
     var choice by remember { mutableStateOf(2) }
     var manual by remember { mutableStateOf(prefs.getInt("manual", prefs.getInt("level", 2))) }
     var adaptive by remember { mutableStateOf(prefs.getBoolean("adaptive", true)) }
-    val level = if (adaptive) prefs.getInt("adaptiveLevel", 3) else manual
+    val level = manual
+    val rating = prefs.getInt("rating", 1000)
 
     fun start(ai: Boolean, fresh: Boolean) {
         val edit = prefs.edit().putBoolean("ai", ai)
         if (fresh) edit.remove("history").remove("redo").remove("resigned").remove("marks")
             .putBoolean("white", if (choice == 2) kotlin.random.Random.nextBoolean() else choice == 0).putInt("level", level)
-            .putBoolean("adaptiveGame", ai && adaptive).putInt("manual", manual)
+            .putBoolean("adaptiveGame", ai && adaptive)
+            .putInt("gameElo", if (ai && adaptive) rating else 0).putInt("manual", manual)
         edit.apply()
         screen = if (ai) "ai" else "local"
     }
     BackHandler(screen != "menu") { screen = "menu" }
     Box(Modifier.fillMaxSize().background(
         Brush.verticalGradient(listOf(Color(0xFF151A3A), Color(0xFF2A1650), Color(0xFF0B0D1A))))) {
-        if (screen == "review") ReviewScreen { screen = "menu" }
+        if (screen == "profile") ProfileScreen { screen = "menu" }
+        else if (screen == "review") ReviewScreen { screen = "menu" }
         else if (screen != "menu") GameScreen(screen == "ai") { screen = "menu" }
         else Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -65,7 +68,10 @@ fun App() {
             Text("ITS DANYIRAA CHESS LAB", style = MaterialTheme.typography.headlineSmall)
             Text("One Mind. Many Worlds.", color = MaterialTheme.colorScheme.primary)
             Portrait(160)
-            Text("CHERY TINA \u00B7 ${Level.entries[level].label}")
+            Text(if (adaptive) "Your rating: $rating" +
+                (if (prefs.getInt("ratedGames", 0) < PROVISIONAL_GAMES) " (Provisional)" else "") +
+                "\nTina's matched strength: $rating"
+                else "CHERY TINA \u00B7 ${Level.entries[level].label}")
             OutlinedButton(onClick = { adaptive = !adaptive; prefs.edit().putBoolean("adaptive", adaptive).apply() }) {
                 Text(if (adaptive) "Mode: Adaptive (default)" else "Mode: Manual Elo")
             }
@@ -79,6 +85,7 @@ fun App() {
             Button(onClick = { start(true, true) }) { Text("\u265E Play vs Chery Tina") }
             Button(onClick = { start(false, true) }) { Text("\u265F\uFE0E Local 2 Players / Free Practice") }
             OutlinedButton(onClick = { screen = "review" }) { Text("Saved games & review") }
+            OutlinedButton(onClick = { screen = "profile" }) { Text("Profile & rival history") }
             if (!prefs.getString("history", "").isNullOrEmpty())
                 TextButton(onClick = { start(prefs.getBoolean("ai", false), false) }) { Text("Continue saved game") }
         }

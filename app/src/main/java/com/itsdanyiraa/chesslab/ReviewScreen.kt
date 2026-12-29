@@ -25,19 +25,22 @@ private fun file(context: Context) = java.io.File(context.filesDir, "games.txt")
 fun loadGames(context: Context): List<Record> =
     file(context).takeIf { it.exists() }?.readLines()?.mapNotNull { decode(it) } ?: emptyList()
 
-fun saveGame(context: Context, record: Record) {
+/** Saves a finished game. Returns the rating change for a rated game. */
+fun saveGame(context: Context, record: Record): String? {
+    if (loadGames(context).lastOrNull()?.moves == record.moves) return null
+    file(context).appendText(record.encode() + "\n")
     val prefs = context.getSharedPreferences("game", 0)
-    val fresh = loadGames(context).lastOrNull()?.moves != record.moves
-    if (fresh && prefs.getBoolean("adaptiveGame", false)) {
-        val result = if (record.result == "1/2-1/2") 0.5
-            else if ((record.result == "1-0") == (record.black == "Chery Tina")) 1.0 else 0.0
-        val level = prefs.getInt("adaptiveLevel", 3)
-        val results = prefs.getString("results", "")!!.split(",").mapNotNull { it.toDoubleOrNull() } + result
-        val next = adapt(level, results)
-        prefs.edit().putInt("adaptiveLevel", next)
-            .putString("results", if (next == level) results.takeLast(5).joinToString(",") else "").apply()
-    }
-    if (loadGames(context).lastOrNull()?.moves != record.moves) file(context).appendText(record.encode() + "\n")
+    val opponent = prefs.getInt("gameElo", 0)
+    if (!prefs.getBoolean("adaptiveGame", false) || opponent == 0 || record.moves.size < 4) return null
+    val score = if (record.result == "1/2-1/2") 0.5
+        else if ((record.result == "1-0") == (record.black == "Chery Tina")) 1.0 else 0.0
+    val old = prefs.getInt("rating", 1000)
+    val count = prefs.getInt("ratedGames", 0)
+    val next = newRating(old, opponent, score, count)
+    val history = prefs.getString("ratingHistory", "")!!.split(",").filter { it.isNotEmpty() } + "$next"
+    prefs.edit().putInt("rating", next).putInt("ratedGames", count + 1).putBoolean("adaptiveGame", false)
+        .putString("ratingHistory", history.takeLast(30).joinToString(",")).apply()
+    return "Your rating: $old \u2192 $next" + if (count + 1 < PROVISIONAL_GAMES) " (Provisional)" else ""
 }
 
 private data class Ply(val label: String, val best: String, val before: Int, val after: Int, val top: List<String>, val reply: String)

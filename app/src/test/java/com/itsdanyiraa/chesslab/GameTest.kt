@@ -107,12 +107,6 @@ class EngineTest {
         assertEquals("mate", soundFor("f2f3 e7e5 g2g4 d8h4".split(" ")))
     }
 
-    @Test fun difficultyChangesSlowly() {
-        assertEquals(3, adapt(3, listOf(1.0)))
-        assertEquals(4, adapt(3, listOf(1.0, 1.0, 1.0)))
-        assertEquals(2, adapt(3, listOf(0.0, 0.0, 0.5)))
-    }
-
     @Test fun memoryNeedsRealGames() {
         assertTrue(memory(emptyList()) == null)
         assertEquals("You beat me last time. I've been thinking about it.",
@@ -150,4 +144,23 @@ class EngineTest {
 
     @Test fun castlingSlidesKingAndRook() =
         assertEquals(2, movers("e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1".split(" ")).size)
+
+    @Test fun ratingFollowsResults() {
+        assertEquals(1020, newRating(1000, 1000, 1.0, 0))
+        assertEquals(980, newRating(1000, 1000, 0.0, 0))
+        assertEquals(1000, newRating(1000, 1000, 0.5, 0))
+        assertEquals(1010, newRating(1000, 1000, 1.0, 20))
+    }
+
+    @Test fun strengthRisesWithRating() {
+        assertTrue(strengthFor(900).slack > strengthFor(1100).slack)
+        assertTrue(strengthFor(1500).limited && strengthFor(1500).elo == 1500)
+    }
+
+    @Test fun profileCountsStreaks() {
+        val win = Record(1L, "You", "Chery Tina", "1-0", listOf("e2e4"))
+        val stats = profile(listOf(win.copy(result = "0-1"), win, win))
+        assertEquals(2, stats.wins)
+        assertEquals(2, stats.streak)
+    }
 }

@@ -79,6 +79,9 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
 
     val white = remember { prefs.getBoolean("white", true) }
     val level = remember { Level.entries[prefs.getInt("level", 2)] }
+    val gameElo = remember { prefs.getInt("gameElo", 0) }
+    val power = remember { if (gameElo > 0) strengthFor(gameElo) else level.strength() }
+    var ratingNote by remember { mutableStateOf("") }
     val engine = remember { Engine(context.applicationInfo.nativeLibraryDir) }
     DisposableEffect(Unit) { onDispose { engine.close() } }
     val aiTurn = ai && legal.isNotEmpty() && (board.sideToMove.name == "WHITE") != white
@@ -99,7 +102,14 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         .associate { it.substringBefore("=").toInt() to it.substringAfter("=") }
     val scope = rememberCoroutineScope()
     var tips by remember(history) { mutableStateOf<List<Line>>(emptyList()) }
+    fun unrate() {
+        if (prefs.getBoolean("adaptiveGame", false)) {
+            prefs.edit().putBoolean("adaptiveGame", false).apply()
+            ratingNote = "This game is now unrated because you used help or undo."
+        }
+    }
     fun help(reveal: Boolean) {
+        unrate()
         val asked = history
         scope.launch {
             try {
@@ -157,8 +167,8 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 val whiteScore = after.score * if (moves.size % 2 == 0) 1 else -1
                 eval = if (kotlin.math.abs(whiteScore) > 9000) "forced mate" else "%+.2f".format(whiteScore / 100.0)
             }
-            val reply = withContext(Dispatchers.IO) { engine.think(moves, level) }
-            kotlinx.coroutines.delay(350L + (0L..450L).random() + minOf(legal.size, 40) * 8L)
+            val reply = withContext(Dispatchers.IO) { engine.think(moves, power) }
+            kotlinx.coroutines.delay(600L + (0L..600L).random() + minOf(legal.size, 40) * 8L)
             val next = boardOf(moves + reply)
             val yours = if (moves.isEmpty()) 0 else -withContext(Dispatchers.IO) { engine.analyse(moves) }.score
             play(legal.first { it.toString() == reply })
@@ -250,8 +260,9 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
             }
             val you = if (ai) "You" else "White"
             val them = if (ai) "Chery Tina" else "Black"
-            saveGame(context, Record(System.currentTimeMillis(), if (ai && !white) them else you,
+            val change = saveGame(context, Record(System.currentTimeMillis(), if (ai && !white) them else you,
                 if (ai && !white) you else them, result, moves))
+            if (change != null) ratingNote = change
         }
     }
 
@@ -276,7 +287,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 Card(Modifier.padding(6.dp).fillMaxWidth().fillMaxHeight()) {
                     val talk = if (error.isNotEmpty()) error else inbox.current?.text ?: ""
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp)) {
-                        Text("CHERY TINA \u00B7 ${level.label}", style = MaterialTheme.typography.labelSmall,
+                        Text("CHERY TINA \u00B7 ${if (gameElo > 0) "Matched strength $gameElo" else level.label}", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary)
                         Crossfade(talk, animationSpec = tween(300), label = "talk") { Text(it) }
                         if (inbox.current != null) Text("\u2715", Modifier.align(Alignment.End)
@@ -331,6 +342,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
             TextButton(enabled = !aiTurn && legal.isNotEmpty(), onClick = { help(true) }) { Text("Show best moves") }
             TextButton(enabled = tips.isNotEmpty(), onClick = { tips = emptyList() }) { Text("Hide") }
         }
+        if (ratingNote.isNotEmpty()) Text(ratingNote)
         if (queue.isNotEmpty()) {
             Text("Premoves ${queue.size}/10 (tap one to remove it)")
             queue.forEachIndexed { i, q ->
@@ -349,7 +361,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
             TextButton(enabled = moves.isNotEmpty(), onClick = {
                 val count = if (ai && !aiTurn && moves.size >= 2) 2 else 1
                 redo = if (ai) "" else (words(redo) + moves.last()).joinToString(" ")
-                queue = emptyList(); history = moves.dropLast(count).joinToString(" "); resigned = ""; eval = ""
+                unrate(); queue = emptyList(); history = moves.dropLast(count).joinToString(" "); resigned = ""; eval = ""
                 marks = labels.filterKeys { it < moves.size - count }.entries.joinToString(";") { "${it.key}=${it.value}" }
                 prefs.edit().putString("marks", marks).apply(); clear()
             }) { Text("Undo") }
