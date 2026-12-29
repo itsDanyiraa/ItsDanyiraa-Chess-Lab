@@ -85,6 +85,11 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
     var error by remember { mutableStateOf("") }
     var eval by remember { mutableStateOf("") }
     val inbox = remember { Inbox("You're playing ${if (white) "White" else "Black"}. Good luck!") }
+    val tina = remember { Persona() }
+    LaunchedEffect(history) { inbox.moved(history.split(" ").count { it.isNotEmpty() }) }
+    LaunchedEffect(inbox.current) {
+        inbox.current?.let { kotlinx.coroutines.delay(inbox.millis(it)); inbox.dismiss() }
+    }
     var queue by remember { mutableStateOf<List<String>>(emptyList()) }
     var drawing by remember { mutableStateOf(false) }
     var drawn by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -144,7 +149,8 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 val label = rate(moves, lines, -after.score)
                 marks = (labels + (moves.lastIndex to label)).entries.joinToString(";") { "${it.key}=${it.value}" }
                 prefs.edit().putString("marks", marks).apply()
-                inbox.post(coach(moves, label, before.score, -after.score, after.move), label in listOf("Inaccuracy", "Mistake", "Blunder", "Miss"))
+                tina.yourMove(moves, label, -after.score) { coach(moves, label, before.score, -after.score, after.move) }
+                    ?.let { inbox.post(it.first, it.second) }
                 if (past.isNotEmpty()) {
                     val earlier = withContext(Dispatchers.IO) { engine.top(past.dropLast(1)) }
                     val theirs = rate(past, earlier, -before.score)
@@ -156,10 +162,9 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
             }
             val reply = withContext(Dispatchers.IO) { engine.think(moves, level) }
             val next = boardOf(moves + reply)
-            if (next.isMated()) inbox.post("Checkmate. Good game!", true)
-            else if (next.isKingAttacked()) inbox.post("Check! You must get your King out of it.", true)
-            else threat(next)?.let { inbox.post(say(it.first), true) }
+            val yours = if (moves.isEmpty()) 0 else -withContext(Dispatchers.IO) { engine.analyse(moves) }.score
             play(legal.first { it.toString() == reply })
+            tina.herMove(moves + reply, yours)?.let { inbox.post(it.first, it.second) }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = "Stockfish failed: ${e.message}" }
     }
@@ -254,6 +259,11 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         "$resigned resigned: " + (if (resigned == "White") "Black" else "White") + " wins"
         else statusOf(board)
     LaunchedEffect(status) {
+        val mated = board.isMated()
+        val youWon = mated && (board.sideToMove.name == "WHITE") != white
+        // Her own mating move is announced by herMove.
+        if (ai && moves.isNotEmpty() && (resigned.isNotEmpty() || isOver(board)) && !(mated && !youWon))
+            inbox.post(tina.ending(moves, resigned.isNotEmpty(), mated, youWon), true, true)
         if (moves.isNotEmpty() && (isOver(board) || resigned.isNotEmpty())) {
             val result = when {
                 resigned == "White" -> "0-1"
@@ -288,16 +298,13 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                         style = MaterialTheme.typography.labelSmall)
                 }
                 Card(Modifier.padding(6.dp).fillMaxWidth().fillMaxHeight()) {
-                    val talk = if (error.isNotEmpty()) error
-                        else if (board.isMated() && !aiTurn && (board.sideToMove.name == "WHITE") != white)
-                            "Well played! You found checkmate." else inbox.current
+                    val talk = if (error.isNotEmpty()) error else inbox.current?.text ?: ""
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp)) {
                         Text("CHERY TINA \u00B7 ${level.label}", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary)
                         Crossfade(talk, animationSpec = tween(300), label = "talk") { Text(it) }
-                        if (inbox.canDismiss) TextButton(onClick = { inbox.dismiss() }) {
-                            Text(if (inbox.waiting > 0) "Got it (${inbox.waiting} more)" else "Got it")
-                        }
+                        if (inbox.current != null) Text("\u2715", Modifier.align(Alignment.End)
+                            .clickable { inbox.dismiss() }.padding(8.dp))
                     }
                 }
             }

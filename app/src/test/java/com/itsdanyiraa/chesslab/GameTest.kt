@@ -82,4 +82,21 @@ class EngineTest {
         assertEquals("fork", motifs("b1c3 e7e5 c3d5 d8h4 d5c7".split(" ")).firstOrNull()?.first)
 
     @Test fun hintHidesTheSquare() = assertTrue("d5" !in hintFor("e2e4 d7d5".split(" "), "e4d5"))
+
+    @Test fun linesDoNotRepeatSoon() {
+        val tina = Persona()
+        assertTrue((1..10).map { tina.say("strong", it, 0) }.toSet().size == 10)
+    }
+
+    @Test fun cooldownKeepsHerQuiet() {
+        val tina = Persona()
+        tina.say("strong", 2)
+        assertTrue(tina.say("strong", 4) == null)
+    }
+
+    @Test fun hangingQueenIsWarned() =
+        assertEquals(true, Persona().herMove("e2e4 e7e5 d1g4 d7d5".split(" "), 0)?.second)
+
+    @Test fun checkIsAlwaysAnnounced() =
+        assertEquals(true, Persona().herMove("e2e4 f7f6 d2d4 g7g5 d1h5".split(" "), 0)?.second)
 }

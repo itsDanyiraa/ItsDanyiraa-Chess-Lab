@@ -1,21 +1,35 @@
 package com.itsdanyiraa.chesslab
 
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.*
 
-/** Important messages stay until dismissed; routine ones give way to the next message. */
+data class Note(val text: String, val priority: Int, val ply: Int)
+
+/** One bubble at a time, plus at most one important follow-up. Nothing needs a tap. */
 class Inbox(greeting: String) {
-    private val items = mutableStateListOf(greeting to false)
-    val current get() = items.firstOrNull()?.first ?: "Take your time."
-    val waiting get() = (items.size - 1).coerceAtLeast(0)
-    val canDismiss get() = items.isNotEmpty()
+    var current by mutableStateOf<Note?>(Note(greeting, 1, 0))
+        private set
+    private var next: Note? = null
+    private var ply = 0
 
     fun post(text: String, important: Boolean = false, now: Boolean = false) {
-        if (items.any { it.first == text }) return
-        items.removeAll { !it.second }
-        if (now) items.add(0, text to important) else items.add(text to important)
-        while (items.size > 4) items.removeAt(1)
+        val note = Note(text, if (now) 3 else if (important) 2 else 1, ply)
+        val shown = current
+        if (shown?.text == text) return
+        if (shown == null || now || note.priority > shown.priority || shown.priority == 1) current = note
+        else if (note.priority >= 2) next = note
     }
 
-    fun dismiss() { if (items.isNotEmpty()) items.removeAt(0) }
-    fun clear() = items.clear()
+    /** Drops talk about positions that are gone (old moves or undone ones). */
+    fun moved(count: Int) {
+        ply = count
+        fun stale(n: Note) = count < n.ply || count - n.ply > 3
+        if (next?.let(::stale) == true) next = null
+        if (current?.let(::stale) == true) dismiss()
+    }
+
+    fun millis(note: Note) = (2500L + 60L * note.text.length + if (note.priority == 3) 8000L else 0L)
+        .coerceAtMost(if (note.priority == 1) 6000L else 25000L)
+
+    fun dismiss() { current = next; next = null }
+    fun clear() { current = null; next = null }
 }
