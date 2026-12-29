@@ -118,4 +118,24 @@ class EngineTest {
         assertEquals("You beat me last time. I've been thinking about it.",
             memory(listOf(Record(1L, "You", "Chery Tina", "1-0", listOf("e2e4")))))
     }
+
+    @Test fun evaluationsUseWhitesView() {
+        assertEquals(50, whiteView(50, 0))
+        assertEquals(-50, whiteView(50, 1))
+        assertEquals("-0.50", evalText(-50))
+        assertEquals("Black slightly better", assess(-50))
+    }
+
+    @Test fun movesAreNumberedWithSides() =
+        assertEquals(listOf("1... Black: e5", "2. White: Nf3"), numbered("e2e4 e7e5 g1f3".split(" "), 1))
+
+    @Test fun variationsDoNotMix() {
+        val asked = mutableListOf<String>()
+        val game = "c2c4 e7e5".split(" ")
+        val result = snapshot({ asked.add(it.joinToString(" ")); listOf(Line(boardOf(it).legalMoves().first().toString(), 30)) }, game, 0, listOf("e2e4", "c7c5"))
+        assertEquals(listOf("c2c4", "e2e4"), result.options.map { it.move }.take(2))
+        assertEquals(-30, result.options[1].score)
+        assertTrue("e2e4 c7c5" in asked && asked.none { "c2c4 c7c5" in it })
+        assertEquals("c2c4 e7e5", game.joinToString(" "))
+    }
 }
