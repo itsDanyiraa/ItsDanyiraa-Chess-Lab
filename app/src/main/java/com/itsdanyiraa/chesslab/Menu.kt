@@ -42,12 +42,15 @@ fun App() {
     val prefs = LocalContext.current.getSharedPreferences("game", 0)
     var screen by remember { mutableStateOf("menu") }
     var choice by remember { mutableStateOf(2) }
-    var level by remember { mutableStateOf(prefs.getInt("level", 2)) }
+    var manual by remember { mutableStateOf(prefs.getInt("manual", prefs.getInt("level", 2))) }
+    var adaptive by remember { mutableStateOf(prefs.getBoolean("adaptive", true)) }
+    val level = if (adaptive) prefs.getInt("adaptiveLevel", 3) else manual
 
     fun start(ai: Boolean, fresh: Boolean) {
         val edit = prefs.edit().putBoolean("ai", ai)
         if (fresh) edit.remove("history").remove("redo").remove("resigned").remove("marks")
             .putBoolean("white", if (choice == 2) kotlin.random.Random.nextBoolean() else choice == 0).putInt("level", level)
+            .putBoolean("adaptiveGame", ai && adaptive).putInt("manual", manual)
         edit.apply()
         screen = if (ai) "ai" else "local"
     }
@@ -63,9 +66,13 @@ fun App() {
             Text("One Mind. Many Worlds.", color = MaterialTheme.colorScheme.primary)
             Portrait(160)
             Text("CHERY TINA \u00B7 ${Level.entries[level].label}")
-            OutlinedButton(onClick = { level = (level + 1) % Level.entries.size }) {
-                Text("Difficulty: ${Level.entries[level].label}")
+            OutlinedButton(onClick = { adaptive = !adaptive; prefs.edit().putBoolean("adaptive", adaptive).apply() }) {
+                Text(if (adaptive) "Mode: Adaptive (default)" else "Mode: Manual Elo")
             }
+            if (!adaptive) OutlinedButton(onClick = {
+                manual = (manual + 1) % Level.entries.size
+                prefs.edit().putInt("manual", manual).apply()
+            }) { Text("Difficulty: ${Level.entries[manual].label}") }
             OutlinedButton(onClick = { choice = (choice + 1) % 3 }) {
                 Text("You play: ${listOf("White", "Black", "Random")[choice]}")
             }

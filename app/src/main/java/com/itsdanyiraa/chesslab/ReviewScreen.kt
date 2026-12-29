@@ -2,6 +2,7 @@ package com.itsdanyiraa.chesslab
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,6 +26,17 @@ fun loadGames(context: Context): List<Record> =
     file(context).takeIf { it.exists() }?.readLines()?.mapNotNull { decode(it) } ?: emptyList()
 
 fun saveGame(context: Context, record: Record) {
+    val prefs = context.getSharedPreferences("game", 0)
+    val fresh = loadGames(context).lastOrNull()?.moves != record.moves
+    if (fresh && prefs.getBoolean("adaptiveGame", false)) {
+        val result = if (record.result == "1/2-1/2") 0.5
+            else if ((record.result == "1-0") == (record.black == "Chery Tina")) 1.0 else 0.0
+        val level = prefs.getInt("adaptiveLevel", 3)
+        val results = prefs.getString("results", "")!!.split(",").mapNotNull { it.toDoubleOrNull() } + result
+        val next = adapt(level, results)
+        prefs.edit().putInt("adaptiveLevel", next)
+            .putString("results", if (next == level) results.takeLast(5).joinToString(",") else "").apply()
+    }
     if (loadGames(context).lastOrNull()?.moves != record.moves) file(context).appendText(record.encode() + "\n")
 }
 
@@ -110,10 +122,28 @@ private fun Analysis(game: Record) {
         return
     }
 
-    val board = boardOf(game.moves.take(shown))
-    val top = plies.getOrNull(shown)?.top ?: if (shown == game.moves.size) endTop else emptyList()
+    var tried by remember(shown) { mutableStateOf<List<String>>(emptyList()) }
+    var picked by remember(shown, tried) { mutableStateOf<Square?>(null) }
+    var branch by remember(shown) { mutableStateOf<Triple<List<String>, List<Line>, Line>?>(null) }
+    val line = game.moves.take(shown) + tried
+    val board = boardOf(line)
+    LaunchedEffect(shown, tried) {
+        if (tried.isNotEmpty()) try {
+            branch = withContext(Dispatchers.IO) {
+                fun look(m: List<String>): List<Line> = boardOf(m).let { b ->
+                    if (isOver(b)) listOf(Line("", if (b.isMated()) -10000 else 0)) else engine.top(m) }
+                Triple(tried, look(line), look(game.moves.take(shown) + tried.first()).first())
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { failed = true }
+    }
+    val current = branch?.takeIf { it.first == tried }
+    val original = plies.getOrNull(shown)?.top ?: if (shown == game.moves.size) endTop else emptyList()
     val sign = if (shown % 2 == 0) 1 else -1
-    val score = terminalScore(board) ?: plies.getOrNull(shown)?.let { it.before * sign }
+    val top = if (tried.isEmpty()) original else current?.second?.map { it.move }?.filter { it.isNotEmpty() }.orEmpty()
+    val score = if (tried.isNotEmpty()) terminalScore(board)
+        ?: current?.let { it.second.first().score * if (line.size % 2 == 0) 1 else -1 }
+    else terminalScore(board) ?: plies.getOrNull(shown)?.let { it.before * sign }
         ?: plies.getOrNull(shown - 1)?.let { -it.after * sign }
     BoardFrame(turned, score, false, Modifier.widthIn(max = 448.dp).fillMaxWidth()) {
         Column {
@@ -123,8 +153,14 @@ private fun Analysis(game: Record) {
                     val file = if (turned) 7 - col else col
                     val square = Square.squareAt(rank * 8 + file)
                     val piece = board.getPiece(square)
-                    val last = shown > 0 && game.moves[shown - 1].take(4).uppercase().chunked(2).contains(square.name)
-                    Box(Modifier.weight(1f).fillMaxHeight().background(
+                    val last = line.isNotEmpty() && line.last().take(4).uppercase().chunked(2).contains(square.name)
+                    Box(Modifier.weight(1f).fillMaxHeight().clickable {
+                        val found = board.legalMoves().filter { it.from == picked && it.to == square }
+                        val move = found.firstOrNull { it.toString().endsWith("q") } ?: found.firstOrNull()
+                        if (move != null) tried = tried + move.toString()
+                        else picked = square.takeIf { s -> board.legalMoves().any { it.from == s } }
+                    }.background(
+                        if (square == picked) Color(0xFFE0B84C) else
                         if (last) Color(0xFFC9B458) else if ((rank + file) % 2 == 0) Color(0xFF5B4B8A) else Color(0xFFB9B0D6)),
                         contentAlignment = Alignment.Center) {
                         val symbol = when (piece.pieceType?.name) {
@@ -140,7 +176,28 @@ private fun Analysis(game: Record) {
         }
         if (top.isNotEmpty()) ArrowCanvas(top, turned, Modifier.fillMaxSize())
     }
-    if (top.isNotEmpty()) Text("Candidates: " + top.joinToString(", ") { sanOf(game.moves.take(shown) + it).last() })
+    if (top.isNotEmpty()) Text("Candidates: " + top.joinToString(", ") { sanOf(line + it).last() })
+    Text("What if? Tap a piece, then a square, to try a different move.", style = MaterialTheme.typography.labelSmall)
+    if (tried.isNotEmpty()) {
+        val base = game.moves.take(shown)
+        fun pawns(cp: Int) = if (kotlin.math.abs(cp) > 9000) "mate" else "%+.2f".format(cp / 100.0)
+        Text("Your variation: " + sanOf(line).drop(shown).joinToString(" "))
+        val before = plies.getOrNull(shown)
+        if (current != null) {
+            val mine = -current.third.score
+            Text("Your idea ${sanOf(base + tried.first()).last()}: ${pawns(mine)} for the mover")
+            if (before != null) {
+                Text("Game move ${sanOf(game.moves.take(shown + 1)).last()}: ${pawns(before.after)}")
+                if (before.best.isNotEmpty()) Text("Engine best ${sanOf(base + before.best).last()}: ${pawns(before.before)}")
+                Text(explainPlayed(base + tried.first(), rate(base + tried.first(),
+                    listOf(Line(before.best, before.before)), mine), before.best, current.third.move, mine), Modifier.padding(8.dp))
+            }
+        } else LinearProgressIndicator()
+        Row {
+            TextButton(onClick = { tried = tried.dropLast(1) }) { Text("Undo step") }
+            TextButton(onClick = { tried = emptyList() }) { Text("Back to game") }
+        }
+    }
     TextButton(onClick = { turned = !turned }) { Text("Flip board") }
     Row {
         TextButton(enabled = shown > 0, onClick = { shown-- }) { Text("\u25C0 Previous") }

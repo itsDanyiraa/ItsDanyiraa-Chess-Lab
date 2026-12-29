@@ -84,7 +84,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
     val aiTurn = ai && legal.isNotEmpty() && (board.sideToMove.name == "WHITE") != white
     var error by remember { mutableStateOf("") }
     var eval by remember { mutableStateOf("") }
-    val inbox = remember { Inbox("You're playing ${if (white) "White" else "Black"}. Good luck!") }
+    val inbox = remember { Inbox("You're playing ${if (white) "White" else "Black"}. " + ((if (ai) memory(loadGames(context)) else null) ?: "Good luck!")) }
     val tina = remember { Persona() }
     LaunchedEffect(history) { inbox.moved(history.split(" ").count { it.isNotEmpty() }) }
     LaunchedEffect(inbox.current) {
