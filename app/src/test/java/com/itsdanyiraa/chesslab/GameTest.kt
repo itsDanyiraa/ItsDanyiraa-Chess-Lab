@@ -138,4 +138,13 @@ class EngineTest {
         assertTrue("e2e4 c7c5" in asked && asked.none { "c2c4 c7c5" in it })
         assertEquals("c2c4 e7e5", game.joinToString(" "))
     }
+
+    @Test fun shortestMateIsAlwaysChosen() = assertEquals("d8h4", pickWeak("f2f3 e7e5 g2g4".split(" "),
+        listOf(Line("d8h4", 9999), Line("b8c6", 9995), Line("a7a6", 20)), 600) { it.last() })
+
+    @Test fun winningPositionAllowsSmallerErrors() = assertEquals("g1f3",
+        pickWeak(emptyList(), listOf(Line("g1f3", 500), Line("a2a3", 100)), 600) { it.last() })
+
+    @Test fun avoidsRepeatingWhenAhead() = assertEquals("e2e4", pickWeak("g1f3 g8f6 f3g1 f6g8".split(" "),
+        listOf(Line("e2e4", 400), Line("g1f3", 400)), 100) { it.last() })
 }

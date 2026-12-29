@@ -60,6 +60,9 @@ class Engine(private val dir: String) {
 
     @Synchronized
     fun think(moves: List<String>, level: Level): String {
+        // Check for a forced mate at full strength first, so a winning attack is finished.
+        val full = top(moves).first()
+        if (full.score > 9000 && 10000 - full.score <= mateReach(level)) return full.move
         val weak = level.slack > 0
         val limited = !weak && level != Level.L12
         val options = mapOf("MultiPV" to if (weak) 20 else 1, "UCI_LimitStrength" to limited,
@@ -67,8 +70,7 @@ class Engine(private val dir: String) {
         val go = if (weak) "depth ${level.depth}" else "movetime ${if (limited) 1000 else 2000}"
         val (best, lines) = search(moves, options, go)
         if (!weak || lines.isEmpty()) return best
-        val top = lines.maxOf { it.score }
-        return lines.filter { it.score >= top - level.slack }.random().move
+        return pickWeak(moves, lines, level.slack)
     }
 
     private val cache = HashMap<String, List<Line>>()

@@ -87,9 +87,6 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
     val inbox = remember { Inbox("You're playing ${if (white) "White" else "Black"}. " + ((if (ai) memory(loadGames(context)) else null) ?: "Good luck!")) }
     val tina = remember { Persona() }
     LaunchedEffect(history) { inbox.moved(history.split(" ").count { it.isNotEmpty() }) }
-    LaunchedEffect(inbox.current) {
-        inbox.current?.let { kotlinx.coroutines.delay(inbox.millis(it)); inbox.dismiss() }
-    }
     val sounds = remember { Sounds(context) }
     DisposableEffect(Unit) { onDispose { sounds.release() } }
     var queue by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -164,6 +161,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 eval = if (kotlin.math.abs(whiteScore) > 9000) "forced mate" else "%+.2f".format(whiteScore / 100.0)
             }
             val reply = withContext(Dispatchers.IO) { engine.think(moves, level) }
+            kotlinx.coroutines.delay(350L + (0L..450L).random() + minOf(legal.size, 40) * 8L)
             val next = boardOf(moves + reply)
             val yours = if (moves.isEmpty()) 0 else -withContext(Dispatchers.IO) { engine.analyse(moves) }.score
             play(legal.first { it.toString() == reply })
@@ -296,7 +294,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally) {
         Row {
             TextButton(onClick = onMenu) { Text("\u2190 Menu") }
-            TextButton(onClick = { drawing = !drawing; selected = null }) { Text("Draw: ${if (drawing) "On" else "Off"}") }
+            TextButton(onClick = { drawing = !drawing; if (!drawing) drawn = emptyList(); selected = null }) { Text("Draw: ${if (drawing) "On" else "Off"}") }
             if (drawn.isNotEmpty()) TextButton(onClick = { drawn = emptyList() }) { Text("Clear") }
             TextButton(onClick = { sounds.play("click"); settings = true }) { Text("\u2699") }
         }
