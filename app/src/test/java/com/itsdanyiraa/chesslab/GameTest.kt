@@ -80,4 +80,6 @@ class EngineTest {
 
     @Test fun forkIsFound() =
         assertEquals("fork", motifs("b1c3 e7e5 c3d5 d8h4 d5c7".split(" ")).firstOrNull()?.first)
+
+    @Test fun hintHidesTheSquare() = assertTrue("d5" !in hintFor("e2e4 d7d5".split(" "), "e4d5"))
 }

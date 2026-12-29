@@ -41,13 +41,13 @@ fun Portrait(size: Int) {
 fun App() {
     val prefs = LocalContext.current.getSharedPreferences("game", 0)
     var screen by remember { mutableStateOf("menu") }
-    var white by remember { mutableStateOf(prefs.getBoolean("white", true)) }
+    var choice by remember { mutableStateOf(2) }
     var level by remember { mutableStateOf(prefs.getInt("level", 2)) }
 
     fun start(ai: Boolean, fresh: Boolean) {
         val edit = prefs.edit().putBoolean("ai", ai)
         if (fresh) edit.remove("history").remove("redo").remove("resigned").remove("marks")
-            .putBoolean("white", white).putInt("level", level)
+            .putBoolean("white", if (choice == 2) kotlin.random.Random.nextBoolean() else choice == 0).putInt("level", level)
         edit.apply()
         screen = if (ai) "ai" else "local"
     }
@@ -66,8 +66,8 @@ fun App() {
             OutlinedButton(onClick = { level = (level + 1) % Level.entries.size }) {
                 Text("Difficulty: ${Level.entries[level].label}")
             }
-            OutlinedButton(onClick = { white = !white }) {
-                Text("You play: ${if (white) "White" else "Black"}")
+            OutlinedButton(onClick = { choice = (choice + 1) % 3 }) {
+                Text("You play: ${listOf("White", "Black", "Random")[choice]}")
             }
             Button(onClick = { start(true, true) }) { Text("\u265E Play vs Chery Tina") }
             Button(onClick = { start(false, true) }) { Text("\u265F\uFE0E Local 2 Players / Free Practice") }

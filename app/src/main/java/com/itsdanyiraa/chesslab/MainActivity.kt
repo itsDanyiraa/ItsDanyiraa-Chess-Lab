@@ -84,7 +84,12 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
     val aiTurn = ai && legal.isNotEmpty() && (board.sideToMove.name == "WHITE") != white
     var error by remember { mutableStateOf("") }
     var eval by remember { mutableStateOf("") }
-    var bubble by remember { mutableStateOf("Your move! Let's see what you've got.") }
+    val inbox = remember { Inbox("You're playing ${if (white) "White" else "Black"}. Good luck!") }
+    var queue by remember { mutableStateOf<List<String>>(emptyList()) }
+    var drawing by remember { mutableStateOf(false) }
+    var drawn by remember { mutableStateOf<List<String>>(emptyList()) }
+    var settings by remember { mutableStateOf(false) }
+    var askRestart by remember { mutableStateOf(false) }
     var marks by remember { mutableStateOf(prefs.getString("marks", "")!!) }
     val labels = marks.split(";").filter { "=" in it }
         .associate { it.substringBefore("=").toInt() to it.substringAfter("=") }
@@ -102,10 +107,10 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 if (history != asked) return@launch
                 val from = Square.valueOf(best.take(2).uppercase())
                 if (reveal) tips = lines
-                bubble = if (reveal) "${sanOf(words(asked) + best).last()}: ${idea(words(asked), best)} " +
+                inbox.post(now = true, important = true, text = if (reveal) "${sanOf(words(asked) + best).last()}: ${idea(words(asked), best)} " +
                     lines.first().pv.drop(1).take(2).let { rest -> if (rest.isEmpty()) "" else
                         " Then maybe " + rest.joinToString(" ") { it.take(2) + "-" + it.drop(2) } + "." }
-                else "Hint: look at your ${board.getPiece(from).pieceType.name.lowercase()}."
+                else hintFor(words(asked), best))
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { error = "Stockfish failed: ${e.message}" }
         }
@@ -139,7 +144,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 val label = rate(moves, lines, -after.score)
                 marks = (labels + (moves.lastIndex to label)).entries.joinToString(";") { "${it.key}=${it.value}" }
                 prefs.edit().putString("marks", marks).apply()
-                bubble = coach(moves, label, before.score, -after.score, after.move)
+                inbox.post(coach(moves, label, before.score, -after.score, after.move), label in listOf("Inaccuracy", "Mistake", "Blunder", "Miss"))
                 if (past.isNotEmpty()) {
                     val earlier = withContext(Dispatchers.IO) { engine.top(past.dropLast(1)) }
                     val theirs = rate(past, earlier, -before.score)
@@ -151,9 +156,9 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
             }
             val reply = withContext(Dispatchers.IO) { engine.think(moves, level) }
             val next = boardOf(moves + reply)
-            if (next.isMated()) bubble = "Checkmate. Good game!"
-            else if (next.isKingAttacked()) bubble += " Check! You must get your King out of it."
-            else threat(next)?.let { bubble += " " + say(it.first) }
+            if (next.isMated()) inbox.post("Checkmate. Good game!", true)
+            else if (next.isKingAttacked()) inbox.post("Check! You must get your King out of it.", true)
+            else threat(next)?.let { inbox.post(say(it.first), true) }
             play(legal.first { it.toString() == reply })
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = "Stockfish failed: ${e.message}" }
@@ -174,8 +179,35 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
             prefs.edit().putString("marks", marks).apply()
         }
     }
+    LaunchedEffect(history, queue.isEmpty()) {
+        if (ai && !aiTurn && queue.isNotEmpty() && legal.isNotEmpty()) {
+            kotlinx.coroutines.delay(250)
+            val next = queue.firstOrNull() ?: return@LaunchedEffect
+            val move = legal.filter { it.toString().startsWith(next) }
+                .let { found -> found.firstOrNull { it.toString().endsWith("q") } ?: found.firstOrNull() }
+            if (move == null) {
+                queue = emptyList()
+                inbox.post("That premove is no longer legal, so I cleared the queue.", true, true)
+            } else { queue = queue.drop(1); play(move) }
+        }
+    }
+    fun premove(sq: Square) {
+        val pieces = Square.entries.filter { it.name != "NONE" }.associateWith { board.getPiece(it) }.toMutableMap()
+        queue.forEach {
+            val from = Square.valueOf(it.take(2).uppercase())
+            pieces[Square.valueOf(it.drop(2).uppercase())] = pieces.getValue(from)
+            pieces[from] = Piece.NONE
+        }
+        val from = selected
+        val own = pieces[sq]?.pieceSide?.name == if (white) "WHITE" else "BLACK"
+        if (own) selected = sq
+        else if (from != null && queue.size < 10) {
+            queue = queue + (from.name + sq.name).lowercase()
+            selected = null
+        }
+    }
     fun tap(sq: Square) {
-        if (aiTurn) return
+        if (aiTurn) { premove(sq); return }
         val hits = legal.filter { it.from == selected && it.to == sq }
         when {
             hits.size == 1 -> play(hits[0])
@@ -239,7 +271,12 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        TextButton(onClick = onMenu) { Text("\u2190 Menu") }
+        Row {
+            TextButton(onClick = onMenu) { Text("\u2190 Menu") }
+            TextButton(onClick = { drawing = !drawing; selected = null }) { Text("Draw: ${if (drawing) "On" else "Off"}") }
+            if (drawn.isNotEmpty()) TextButton(onClick = { drawn = emptyList() }) { Text("Clear") }
+            TextButton(onClick = { settings = true }) { Text("\u2699") }
+        }
         // Fixed height: nothing in here can push the board.
         Column(Modifier.height(176.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (check != null && !board.isMated()) "CHECK! $status" else status,
@@ -253,11 +290,14 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 Card(Modifier.padding(6.dp).fillMaxWidth().fillMaxHeight()) {
                     val talk = if (error.isNotEmpty()) error
                         else if (board.isMated() && !aiTurn && (board.sideToMove.name == "WHITE") != white)
-                            "Well played! You found checkmate." else bubble
+                            "Well played! You found checkmate." else inbox.current
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp)) {
                         Text("CHERY TINA \u00B7 ${level.label}", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary)
                         Crossfade(talk, animationSpec = tween(300), label = "talk") { Text(it) }
+                        if (inbox.canDismiss) TextButton(onClick = { inbox.dismiss() }) {
+                            Text(if (inbox.waiting > 0) "Got it (${inbox.waiting} more)" else "Got it")
+                        }
                     }
                 }
             }
@@ -341,6 +381,9 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 }
             }
             if (tips.isNotEmpty()) ArrowCanvas(tips.map { it.move }, turned, Modifier.size(maxWidth))
+            if (queue.isNotEmpty()) MarkLayer(queue, turned, Color(0xB0FF8A3D), Modifier.size(maxWidth))
+            if (drawing || drawn.isNotEmpty()) MarkLayer(drawn, turned, Color(0xC0C77DFF), Modifier.size(maxWidth),
+                if (drawing) ({ mark: String -> drawn = if (mark in drawn) drawn - mark else drawn + mark }) else null)
             drag?.let { from ->
                 val piece = board.getPiece(from)
                 Box(Modifier.offset {
@@ -360,10 +403,17 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
             TextButton(enabled = !aiTurn && legal.isNotEmpty(), onClick = { help(true) }) { Text("Show best moves") }
             TextButton(enabled = tips.isNotEmpty(), onClick = { tips = emptyList() }) { Text("Hide") }
         }
+        if (queue.isNotEmpty()) {
+            Text("Premoves ${queue.size}/10 (tap one to remove it)")
+            queue.forEachIndexed { i, q ->
+                TextButton(onClick = { queue = queue.filterIndexed { j, _ -> j != i } }) { Text("${i + 1}. ${q.take(2)}-${q.drop(2)}  \u2715") }
+            }
+            TextButton(onClick = { queue = emptyList() }) { Text("Clear premoves") }
+        }
         tips.forEachIndexed { i, tip ->
             val points = tip.score * if (moves.size % 2 == 0) 1 else -1
             val value = if (kotlin.math.abs(points) > 9000) "mate" else "%+.2f".format(points / 100.0)
-            OutlinedButton(onClick = { bubble = idea(moves, tip.move) }) {
+            OutlinedButton(onClick = { inbox.post(idea(moves, tip.move), important = true, now = true) }) {
                 Text("${i + 1}. ${sanOf(moves + tip.move).last()}  $value")
             }
         }
@@ -371,7 +421,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
             TextButton(enabled = moves.isNotEmpty(), onClick = {
                 val count = if (ai && !aiTurn && moves.size >= 2) 2 else 1
                 redo = if (ai) "" else (words(redo) + moves.last()).joinToString(" ")
-                history = moves.dropLast(count).joinToString(" "); resigned = ""; eval = ""
+                queue = emptyList(); history = moves.dropLast(count).joinToString(" "); resigned = ""; eval = ""
                 marks = labels.filterKeys { it < moves.size - count }.entries.joinToString(";") { "${it.key}=${it.value}" }
                 prefs.edit().putString("marks", marks).apply(); clear()
             }) { Text("Undo") }
@@ -379,26 +429,40 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 history = (moves + words(redo).last()).joinToString(" ")
                 redo = words(redo).dropLast(1).joinToString(" "); clear()
             }) { Text("Redo") }
-            TextButton(onClick = { flipped = !flipped }) { Text("Flip") }
-            TextButton(onClick = { history = ""; redo = ""; resigned = ""; eval = ""; error = ""; marks = ""; prefs.edit().remove("marks").apply(); clear() }) { Text("Restart") }
-        }
-        Row {
-            TextButton(enabled = legal.isNotEmpty(), onClick = { askResign = true }) { Text("Resign") }
-            TextButton(onClick = { strength = (strength + 1) % 3 }) {
-                Text("Vibration: " + listOf("Off", "Low", "High")[strength])
-            }
         }
         val san = remember(history) { sanOf(moves) }
         Text(san.mapIndexed { i, s -> s + (labels[i]?.let { " ($it)" } ?: "") }.chunked(2).mapIndexed { i, p -> "${i + 1}. ${p.joinToString(" ")}" }.joinToString("  "))
         }
     }
 
+    if (settings) AlertDialog(
+        onDismissRequest = { settings = false },
+        title = { Text("Game settings") },
+        text = {
+            Column {
+                TextButton(onClick = { settings = false; askRestart = true }) { Text("Restart game") }
+                TextButton(enabled = legal.isNotEmpty(), onClick = { settings = false; askResign = true }) { Text("Resign") }
+                TextButton(onClick = { flipped = !flipped }) { Text("Flip board") }
+                TextButton(onClick = { strength = (strength + 1) % 3 }) { Text("Vibration: " + listOf("Off", "Low", "High")[strength]) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { settings = false }) { Text("Close") } })
+
+    if (askRestart) AlertDialog(
+        onDismissRequest = { askRestart = false },
+        title = { Text("Restart this game?") },
+        confirmButton = { TextButton(onClick = {
+            history = ""; redo = ""; resigned = ""; eval = ""; error = ""; marks = ""; prefs.edit().remove("marks").apply(); clear()
+            queue = emptyList(); drawn = emptyList(); inbox.clear(); askRestart = false
+        }) { Text("Restart") } },
+        dismissButton = { TextButton(onClick = { askRestart = false }) { Text("Cancel") } })
+
     if (askResign) AlertDialog(
         onDismissRequest = { askResign = false },
         title = { Text("Resign this game?") },
         text = { Text(if (ai) "Chery Tina wins." else "The side to move resigns.") },
         confirmButton = { TextButton(onClick = {
-            resigned = if (if (ai) white else board.sideToMove.name == "WHITE") "White" else "Black"
+            queue = emptyList(); resigned = if (if (ai) white else board.sideToMove.name == "WHITE") "White" else "Black"
             askResign = false; clear()
         }) { Text("Resign") } },
         dismissButton = { TextButton(onClick = { askResign = false }) { Text("Cancel") } })
