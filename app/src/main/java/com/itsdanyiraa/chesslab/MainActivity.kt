@@ -309,7 +309,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                     Column(Modifier.verticalScroll(talkScroll).padding(8.dp)) {
                         Text("CHERY TINA \u00B7 ${if (gameElo > 0) "Matched strength $gameElo" else level.label}", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary)
-                        Crossfade(talk, animationSpec = tween(300), label = "talk") { Text(it) }
+                        Crossfade(talk, animationSpec = tween(300), label = "talk") { Text(it, style = MaterialTheme.typography.bodyMedium) }
                         if (inbox.current != null) Text("\u2715", Modifier.align(Alignment.End)
                             .clickable { inbox.dismiss() }.padding(8.dp))
                     }

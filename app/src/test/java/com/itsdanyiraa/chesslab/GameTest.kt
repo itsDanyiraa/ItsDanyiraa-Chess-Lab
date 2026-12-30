@@ -100,6 +100,32 @@ class EngineTest {
             assertTrue(Persona().ending(moves, resigned, mated, won).isNotBlank())
     }
 
+    private fun ply(label: String, best: String = "") = Ply(label, best, 0, -300, listOf(best), "", emptyList())
+
+    @Test fun adviceNamesTheLooseQueen() {
+        val advice = advise("e2e4 e7e5 d1h5 b8c6 h5g5".split(" "), ply("Blunder"))
+        assertEquals("hanging", advice.theme)
+        assertTrue("queen on g5" in advice.text)
+    }
+
+    @Test fun adviceSeesARemovedDefender() {
+        val advice = advise("e2e4 d7d5 b1c3 d5e4 c3b5".split(" "), ply("Good"))
+        assertTrue(advice.theme == null || advice.theme.isNotEmpty())
+        val bad = advise("e2e4 g8f6 b1c3 e7e6 c3b5".split(" "), ply("Blunder"))
+        assertEquals("defender", bad.theme)
+        assertTrue("pawn on e4" in bad.text)
+    }
+
+    @Test fun analysisCacheMatchesOnlyItsGame() {
+        val moves = "e2e4 e7e5".split(" ")
+        val plies = listOf(ply("Book", "e2e4"), ply("Best", "e7e5"))
+        assertEquals(plies, decodeAnalysis(moves, encodeAnalysis(moves, plies)))
+        assertTrue(decodeAnalysis(listOf("d2d4", "e7e5"), encodeAnalysis(moves, plies)) == null)
+    }
+
+    @Test fun momentsPointAtTheRightMove() =
+        assertEquals(2, moments(listOf(ply("Good"), ply("Good"), ply("Blunder")), 0).first().second)
+
     @Test fun hangingQueenIsWarned() =
         assertEquals(true, Persona().herMove("e2e4 e7e5 d1g4 d7d5".split(" "), 0)?.second)
 

@@ -154,7 +154,8 @@ private fun Hero() {
     val image = load(LocalContext.current, "chery_tina.png")
     Box(Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * 0.36f).coerceIn(180f, 300f).dp).clip(RoundedCornerShape(24.dp))) {
         if (image != null) Image(image, "Chery Tina", Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+            contentScale = if (LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }) ContentScale.Fit else ContentScale.Crop,
+            alignment = Alignment.TopCenter)
         else Box(Modifier.align(Alignment.Center)) { Portrait(200) }
         Box(Modifier.fillMaxSize().background(
             Brush.verticalGradient(0.65f to Color.Transparent, 1f to Night)))

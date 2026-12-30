@@ -1,0 +1,138 @@
+package com.itsdanyiraa.chesslab
+
+import com.github.bhlangonijr.chesslib.Board
+import com.github.bhlangonijr.chesslib.Square
+
+/** Engine results for one move; scores are from the mover's side. */
+data class Ply(val label: String, val best: String, val before: Int, val after: Int,
+    val top: List<String>, val reply: String, val pv: List<String>)
+
+/** theme is null unless a concrete reason was verified on the board. */
+data class Advice(val theme: String?, val text: String)
+
+val badLabels = listOf("Inaccuracy", "Mistake", "Blunder", "Miss")
+
+private fun material(b: Board, white: Boolean) = Square.entries.filter { it.name != "NONE" }.sumOf {
+    val p = b.getPiece(it)
+    if (p.name == "NONE") 0 else {
+        val v = mapOf("PAWN" to 1, "KNIGHT" to 3, "BISHOP" to 3, "ROOK" to 5, "QUEEN" to 9)[p.pieceType.name] ?: 0
+        if ((p.pieceSide.name == "WHITE") == white) v else -v
+    }
+}
+
+/** A piece the moved one was guarding, safe before the move and winnable after it. */
+private fun abandoned(moves: List<String>): String? {
+    val before = boardOf(moves.dropLast(1))
+    if (before.isKingAttacked) return null
+    val after = boardOf(moves)
+    val from = Square.valueOf(moves.last().substring(0, 2).uppercase())
+    val to = Square.valueOf(moves.last().substring(2, 4).uppercase())
+    val me = before.sideToMove
+    val parts = before.fen.split(" ").toMutableList()
+    parts[1] = if (parts[1] == "w") "b" else "w"; parts[3] = "-"
+    val asTheirs = Board().apply { loadFromFen(parts.joinToString(" ")) }
+    val square = Square.entries.firstOrNull {
+        it.name != "NONE" && it != from && it != to && after.getPiece(it).name != "NONE" &&
+            after.getPiece(it).pieceSide == me && after.getPiece(it).pieceType.name != "KING" &&
+            before.squareAttackedBy(it, me) and from.bitboard != 0L &&
+            after.squareAttackedBy(it, me) and to.bitboard == 0L &&
+            see(after, it) > 0 && see(asTheirs, it) == 0
+    } ?: return null
+    return "${after.getPiece(square).pieceType.name.lowercase()} on ${square.name.lowercase()}"
+}
+
+private fun pick(n: Int, vararg lines: String) = lines[n % lines.size]
+
+/** `moves` ends with the move being discussed. `mine` is false for the opponent's moves. */
+fun advise(moves: List<String>, ply: Ply, mine: Boolean = true): Advice {
+    val n = moves.size
+    val past = moves.dropLast(1)
+    val san = sanOf(moves).last()
+    val after = boardOf(moves)
+    val who = if (mine) "you" else "the mover"
+    if (after.isMated) return Advice(null, "$san is checkmate. " + pick(n, "Nothing left to answer it.", "The king has no way out."))
+    val best = if (ply.best.isEmpty()) "" else sanOf(past + ply.best).last()
+    if (ply.label in badLabels) {
+        val open = pick(n, "Oh, careful.", "Hmm, let's look at this one.", "This is worth learning from.", "Wait a moment.")
+        val tail = if (best.isNotEmpty() && ply.best != moves.last()) " $best was stronger." else ""
+        fun say(theme: String?, reason: String) = Advice(theme, "$open $reason$tail")
+        if (ply.after < -9000) return say("mate", "$san allows a forced checkmate.")
+        if (ply.before > 9000) return say("missed mate", "There was a forced checkmate here.")
+        abandoned(moves)?.let { return say("defender", "That piece was protecting the $it, which can now be won.") }
+        hanging(after)?.let { return say("hanging", "After $san, the ${it.first} on ${it.second.name.lowercase()} can be won.") }
+        if (ply.reply.isNotEmpty()) motifs(moves + ply.reply).firstOrNull()?.let {
+            return say(it.first, "The reply ${sanOf(moves + ply.reply).last()} ${it.second}.")
+        }
+        runCatching {
+            val line = ply.pv.take(ply.pv.size.coerceAtMost(6) / 2 * 2)
+            val white = n % 2 == 1
+            val lost = material(boardOf(past), white) - material(boardOf(moves + line), white)
+            if (line.isNotEmpty() && lost >= 2) return say("material", "In the engine's line, $who ends up about $lost points of material down.")
+        }
+        if (ply.best.isNotEmpty() && ply.best != moves.last()) motifs(past + ply.best).firstOrNull()?.let {
+            return say("missed " + it.first, "$best was available: it ${it.second}.").copy(text = "$open $best was available: it ${it.second}.")
+        }
+        return say(null, "The engine liked another move more, though I can't pin it on one tactic.")
+    }
+    val praise = when (ply.label) {
+        "Brilliant" -> "Brilliant! A real sacrifice that holds up."
+        "Great" -> "Great find. The alternatives were much weaker."
+        "Book" -> pick(n, "Known opening territory.", "Straight from the opening book.")
+        "Best" -> pick(n, "Spot on, that's the engine's choice.", "Exactly the move.", "Sharp eyes.")
+        else -> pick(n, "A sound move.", "That works.", "Solid and sensible.")
+    }
+    val motif = motifs(moves).firstOrNull()
+    return Advice(motif?.first, "$praise " + if (motif != null) "$san ${motif.second}." else idea(past, moves.last()))
+}
+
+private val focus = mapOf("defender" to "Before moving a piece, check what it is protecting.",
+    "hanging" to "After choosing a move, scan for pieces that can be captured.",
+    "mate" to "Check your king's safety and every enemy check first.",
+    "missed mate" to "Look at every check before anything else.",
+    "fork" to "Watch for one piece attacking two at once.", "pin" to "Watch the lines behind your pieces for pins.",
+    "material" to "Count the whole exchange before you start it.")
+
+/** Summary for one colour (0 White, 1 Black), built only from this game's verified findings. */
+fun insight(moves: List<String>, plies: List<Ply>, colour: Int): String {
+    val own = plies.indices.filter { it % 2 == colour }
+    if (own.isEmpty()) return "No moves to discuss yet."
+    val good = own.count { plies[it].label in listOf("Brilliant", "Great", "Best", "Excellent") }
+    val themes = own.filter { plies[it].label in badLabels }
+        .mapNotNull { advise(moves.take(it + 1), plies[it]).theme }.groupingBy { it }.eachCount()
+    val again = themes.filterValues { it >= 2 }.maxByOrNull { it.value }
+    val missed = own.count { plies[it].label == "Miss" }
+    val main = again?.key ?: themes.maxByOrNull { it.value }?.key
+    return "Done well: $good of ${own.size} moves were excellent or better.\n" +
+        (if (again != null) "Recurring: ${again.key} problems, ${again.value} times.\n" else "No single mistake repeated.\n") +
+        (if (missed > 0) "Missed chances: $missed.\n" else "") +
+        "Next focus: " + (focus[main?.removePrefix("missed ")] ?: focus[main] ?: "Take a moment for checks, captures and threats.")
+}
+
+/** Title to ply index. */
+fun moments(plies: List<Ply>, colour: Int): List<Pair<String, Int>> {
+    val own = plies.indices.filter { it % 2 == colour }
+    fun drop(i: Int) = winChance(plies[i].before) - winChance(plies[i].after)
+    return listOfNotNull(
+        own.filter { plies[it].label in listOf("Blunder", "Mistake") }.maxByOrNull { drop(it) }?.let { "Biggest mistake" to it },
+        own.filter { plies[it].label == "Miss" || (plies[it].label in badLabels && plies[it].before >= 150) }
+            .maxByOrNull { drop(it) }?.let { "Missed opportunity" to it },
+        plies.indices.filter { (winChance(plies[it].before) - 50) * (winChance(plies[it].after) - 50) < 0 }
+            .maxByOrNull { kotlin.math.abs(drop(it)) }?.let { "Turning point" to it },
+        listOf("Brilliant", "Great", "Best").firstNotNullOfOrNull { l -> own.firstOrNull { plies[it].label == l } }
+            ?.let { "Strongest move" to it })
+}
+
+/** Rebuildable cache; not part of saved games or backups. */
+fun encodeAnalysis(moves: List<String>, plies: List<Ply>) = moves.joinToString(" ") + "\n" + plies.joinToString("\n") {
+    listOf(it.label, it.best, it.before, it.after, it.top.joinToString(" "), it.reply, it.pv.joinToString(" ")).joinToString("|")
+}
+
+fun decodeAnalysis(moves: List<String>, text: String): List<Ply>? = runCatching {
+    val rows = text.split("\n")
+    require(rows[0] == moves.joinToString(" ") && rows.size == moves.size + 1)
+    rows.drop(1).map { row ->
+        val p = row.split("|")
+        fun words(s: String) = s.split(" ").filter { it.isNotEmpty() }
+        Ply(p[0], p[1], p[2].toInt(), p[3].toInt(), words(p[4]), p[5], words(p[6]))
+    }
+}.getOrNull()

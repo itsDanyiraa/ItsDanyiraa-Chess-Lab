@@ -45,136 +45,25 @@ fun saveGame(context: Context, record: Record): String? {
     return "Your rating: $old \u2192 $next" + if (count + 1 < PROVISIONAL_GAMES) " (Provisional)" else ""
 }
 
-private data class Ply(val label: String, val best: String, val before: Int, val after: Int, val top: List<String>, val reply: String)
-
 @Composable
 fun ReviewScreen(onMenu: () -> Unit) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val games = remember { loadGames(context).reversed() }
     var game by remember { mutableStateOf<Record?>(null) }
     BackHandler(game != null) { game = null }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 8.dp)) {
-        TextButton(onClick = { if (game == null) onMenu() else game = null }) { Text("\u2190 Back") }
-        val scroll = key(game) { rememberScrollState() }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
-            horizontalAlignment = Alignment.CenterHorizontally) {
-        val current = game
-        if (current == null) {
-            if (games.isEmpty()) Text("No finished games yet. Completed games appear here.")
-            games.forEach { g ->
-                val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(g.time))
-                OutlinedButton(onClick = { game = g }, Modifier.fillMaxWidth()) {
-                    Text("${g.white} vs ${g.black}  ${g.result}\n$date")
-                }
-            }
-        } else {
-            Analysis(current)
-            TextButton(onClick = { clipboard.setText(AnnotatedString(current.pgn())) }) { Text("Copy PGN") }
-        }
-    }
-    }
-}
-
-@Composable
-private fun Analysis(game: Record) {
-    val context = LocalContext.current
-    val engine = remember { Engine(context.applicationInfo.nativeLibraryDir) }
-    DisposableEffect(Unit) { onDispose { engine.close() } }
-    var plies by remember { mutableStateOf<List<Ply>>(emptyList()) }
-    var shown by remember { mutableStateOf(0) }
-    var explore by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    var endTop by remember { mutableStateOf<List<String>>(emptyList()) }
-    var summary by remember { mutableStateOf(false) }
-    var turned by remember { mutableStateOf(false) }
-
-    LaunchedEffect(game) {
-        try {
-            suspend fun look(count: Int): List<Line> = withContext(Dispatchers.IO) {
-                val moves = game.moves.take(count)
-                val board = boardOf(moves)
-                if (isOver(board)) listOf(Line("", if (board.isMated()) -10000 else 0)) else engine.top(moves)
-            }
-            var previous = look(0)
-            game.moves.forEachIndexed { i, move ->
-                val next = look(i + 1)
-                val first = previous.first()
-                val label = rate(game.moves.take(i + 1), previous, -next.first().score)
-                plies = plies + Ply(label, first.move, first.score, -next.first().score,
-                    previous.map { it.move }, next.first().move)
-                previous = next
-            }
-            endTop = previous.map { it.move }.filter { it.isNotEmpty() }
-            addPuzzles(context, plies.mapIndexedNotNull { i, ply ->
-                val yours = (if (i % 2 == 0) game.white else game.black) != "Chery Tina"
-                if (yours && worthLearning(ply.label, ply.best, game.moves[i], ply.before, ply.after))
-                    Puzzle(game.moves.take(i), ply.best, game.moves[i]) else null
-            })
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: Exception) { failed = true }
-    }
-
-    Text("${game.white} vs ${game.black}: ${game.result}, ${(game.moves.size + 1) / 2} moves")
-    if (failed) Text("Stockfish could not analyse this game.")
-    else if (plies.size < game.moves.size) {
-        Text("Analysing ${plies.size} of ${game.moves.size}\u2026")
-        LinearProgressIndicator()
-    } else TextButton(onClick = { summary = !summary }) { Text(if (summary) "Back to moves" else "Game summary") }
-    if (summary) {
-        val winner = when (game.result) { "1-0" -> game.white; "0-1" -> game.black; else -> "Draw" }
-        Text("Winner: $winner\nOpening: ${opening(game.moves)}")
-        listOf(game.white, game.black).forEachIndexed { colour, name ->
-            val own = plies.filterIndexed { i, _ -> i % 2 == colour }
-            if (own.isNotEmpty()) {
-                val score = own.map { accuracy(it.before, it.after) }.average()
-                val loss = own.map { (it.before.coerceIn(-1000, 1000) - it.after.coerceIn(-1000, 1000)).coerceAtLeast(0) }.average()
-                val counts = listOf("Brilliant", "Great", "Book", "Best", "Excellent", "Good", "Inaccuracy", "Mistake", "Blunder", "Miss")
-                    .joinToString("\n") { label -> "$label: ${own.count { it.label == label }}" }
-                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Text("$name: accuracy ${score.toInt()}%, average loss ${loss.toInt()} cp\n$counts", Modifier.padding(12.dp))
-                }
-            }
-        }
+    val open = game
+    if (open != null) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 8.dp)) { Studio(open) { game = null } }
         return
     }
-
-    if (explore) { WhatIf(game, shown, engine) { explore = false }; return }
-    val board = boardOf(game.moves.take(shown))
-    val top = plies.getOrNull(shown)?.top ?: if (shown == game.moves.size) endTop else emptyList()
-    val sign = if (shown % 2 == 0) 1 else -1
-    val score = terminalScore(board) ?: plies.getOrNull(shown)?.let { it.before * sign }
-        ?: plies.getOrNull(shown - 1)?.let { -it.after * sign }
-    BoardFrame(turned, score, false, Modifier.widthIn(max = minOf(448, LocalConfiguration.current.screenHeightDp - 120).coerceAtLeast(200).dp).fillMaxWidth()) {
-        ChessBoard(game.moves.take(shown), turned) { cell, _, moving ->
-            if (top.isNotEmpty() && !moving) ArrowCanvas(top, turned, Modifier.size(cell * 8))
-        }
-    }
-    Row {
-        TextButton(enabled = shown > 0, onClick = { shown-- }) { Text("\u25C0 Previous") }
-        TextButton(enabled = shown < game.moves.size, onClick = { shown++ }) { Text("Next \u25B6") }
-    }
-    plies.getOrNull(shown - 1)?.let { ply ->
-        val moves = game.moves.take(shown)
-        fun pawns(cp: Int) = if (kotlin.math.abs(cp) > 9000) "mate" else "%+.2f".format(cp / 100.0)
-        val player = if (shown % 2 == 1) game.white else game.black
-        Text("Move ${(shown + 1) / 2}, $player: ${sanOf(moves).last()} (${ply.label})")
-        Text("Evaluation for $player: ${pawns(ply.before)} \u2192 ${pawns(ply.after)}")
-        if (ply.best.isNotEmpty()) Text("Engine's first choice: ${sanOf(moves.dropLast(1) + ply.best).last()}")
-        Text(explainPlayed(moves, ply.label, ply.best, ply.reply, ply.after), Modifier.padding(8.dp))
-    }
-    if (top.isNotEmpty()) Text("Candidates: " + top.joinToString(", ") { sanOf(game.moves.take(shown) + it).last() })
-    OutlinedButton(onClick = { explore = true }) { Text("What if? Explore from here") }
-    TextButton(onClick = { turned = !turned }) { Text("Flip board") }
-    val sans = remember(game) { sanOf(game.moves) }
-    sans.indices.chunked(2).forEach { pair ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${pair.first() / 2 + 1}.")
-            pair.forEach { i ->
-                TextButton(onClick = { shown = i + 1 },
-                    colors = if (shown == i + 1) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.textButtonColors()) {
-                    Text(sans[i] + (plies.getOrNull(i)?.let { " (${it.label})" } ?: ""))
-                }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp).verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        TextButton(onClick = onMenu) { Text("\u2190 Back") }
+        if (games.isEmpty()) Text("No finished games yet. Completed games appear here.")
+        games.forEach { g ->
+            val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(g.time))
+            OutlinedButton(onClick = { game = g }, Modifier.fillMaxWidth()) {
+                Text("${g.white} vs ${g.black}  ${g.result}\n$date")
             }
         }
     }

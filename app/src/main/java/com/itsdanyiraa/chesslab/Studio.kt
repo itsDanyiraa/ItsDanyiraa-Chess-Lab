@@ -1,0 +1,248 @@
+package com.itsdanyiraa.chesslab
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import com.github.bhlangonijr.chesslib.Square
+import com.github.bhlangonijr.chesslib.move.Move
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private val panelColor = Color(0xFF1C1038)
+
+private fun look(engine: Engine, moves: List<String>): List<Line> {
+    val board = boardOf(moves)
+    return if (isOver(board)) listOf(Line("", if (board.isMated) -10000 else 0)) else engine.top(moves)
+}
+
+private fun measure(engine: Engine, line: List<String>): Ply {
+    val before = look(engine, line.dropLast(1))
+    val next = look(engine, line)
+    val after = -next.first().score
+    return Ply(rate(line, before, after), before.first().move, before.first().score, after,
+        before.map { it.move }, next.first().move, next.first().pv)
+}
+
+@Composable
+private fun Coach(mood: Mood, text: String) = Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)
+    .background(panelColor, RoundedCornerShape(16.dp)).padding(8.dp)) {
+    Portrait(72, mood.title)
+    Crossfade(text, Modifier.padding(start = 8.dp), label = "coach") { Text(it, style = MaterialTheme.typography.bodyMedium) }
+}
+
+/** Review, analysis and What If on one board. The saved game is only read. */
+@Composable
+fun Studio(game: Record, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val engine = remember { Engine(context.applicationInfo.nativeLibraryDir) }
+    DisposableEffect(Unit) { onDispose { engine.close() } }
+    var plies by remember { mutableStateOf<List<Ply>>(emptyList()) }
+    var shown by remember { mutableStateOf(0) }
+    var tried by remember { mutableStateOf<List<String>>(emptyList()) }
+    var branch by remember { mutableStateOf<Pair<List<String>, Ply>?>(null) }
+    var tab by remember { mutableStateOf(0) }
+    var turned by remember { mutableStateOf(game.white == "Chery Tina") }
+    var side by remember { mutableStateOf(if (game.white == "Chery Tina") 1 else 0) }
+    var category by remember { mutableStateOf("") }
+    var failed by remember { mutableStateOf(false) }
+    var picked by remember(shown, tried) { mutableStateOf<Square?>(null) }
+    var promotions by remember(shown, tried) { mutableStateOf<List<Move>>(emptyList()) }
+
+    LaunchedEffect(game) {
+        try {
+            val file = java.io.File(context.filesDir, "analysis/${game.time}.txt")
+            val saved = if (file.exists()) decodeAnalysis(game.moves, file.readText()) else null
+            if (saved != null) plies = saved
+            else {
+                for (i in game.moves.indices) plies = plies + withContext(Dispatchers.IO) { measure(engine, game.moves.take(i + 1)) }
+                runCatching { file.parentFile?.mkdirs(); file.writeText(encodeAnalysis(game.moves, plies)) }
+            }
+            addPuzzles(context, plies.mapIndexedNotNull { i, p ->
+                val yours = (if (i % 2 == 0) game.white else game.black) != "Chery Tina"
+                if (yours && worthLearning(p.label, p.best, game.moves[i], p.before, p.after))
+                    Puzzle(game.moves.take(i), p.best, game.moves[i]) else null
+            })
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { failed = true }
+    }
+
+    val line = game.moves.take(shown) + tried
+    LaunchedEffect(line) {
+        if (tried.isNotEmpty()) try { branch = line to withContext(Dispatchers.IO) { measure(engine, line) } }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { failed = true }
+    }
+    val board = boardOf(line)
+    val current = if (tried.isEmpty()) plies.getOrNull(shown - 1) else branch?.takeIf { it.first == line }?.second
+    val original = plies.getOrNull(shown)
+    val sign = if (line.size % 2 == 1) 1 else -1
+    val score = terminalScore(board) ?: current?.let { it.after * sign }
+        ?: if (tried.isEmpty()) original?.let { it.before * if (shown % 2 == 0) 1 else -1 } else null
+    val legal = if (isOver(board)) emptyList() else board.legalMoves()
+    // Ideas are the best moves in the position on the board.
+    var ideas by remember(line) { mutableStateOf<List<Line>>(emptyList()) }
+    LaunchedEffect(line, plies.size == game.moves.size) {
+        if (plies.size == game.moves.size && !isOver(board)) runCatching {
+            ideas = withContext(Dispatchers.IO) { engine.top(line) }
+        }
+    }
+
+    fun go(n: Int) { tried = emptyList(); shown = n.coerceIn(0, game.moves.size) }
+    fun play(uci: String) {
+        if (tried.isEmpty() && game.moves.getOrNull(shown) == uci) shown++ else tried = tried + uci
+    }
+    fun attempt(a: Square, b: Square?): Boolean {
+        val found = legal.filter { it.from == a && it.to == b }
+        if (found.size > 1) promotions = found
+        if (found.size == 1) play(found[0].toString())
+        return found.size == 1
+    }
+
+    val mine = (if ((line.size - 1) % 2 == 0) game.white else game.black) != "Chery Tina"
+    val advice = current?.let { advise(line, it, mine) }
+    val text = when {
+        failed -> "Stockfish couldn't analyse this, so I won't guess."
+        line.isEmpty() -> "Step through the game, or move a piece to try your own idea."
+        advice == null -> if (tried.isEmpty()) "Let me study the game first…" else "Interesting choice. Let's see how this changes things…"
+        tried.isEmpty() -> advice.text
+        else -> "Your variation. " + advice.text
+    }
+    val mood = when (current?.label) {
+        null -> Mood.FOCUSED
+        "Brilliant", "Great" -> Mood.SURPRISED
+        "Blunder" -> Mood.DISAPPOINTED
+        "Mistake", "Miss" -> Mood.CAUTIOUS
+        "Best" -> Mood.HAPPY
+        else -> Mood.CALM
+    }
+
+    val boardArea: @Composable (Modifier) -> Unit = { size ->
+        BoardFrame(turned, score, false, size) {
+            ChessBoard(line, turned, picked, legal, checkedKing(board),
+                onTap = { sq -> val from = picked
+                    if (from != null && legal.any { it.from == from && it.to == sq }) attempt(from, sq)
+                    else picked = sq.takeIf { s -> legal.any { it.from == s } } },
+                onDragStart = { sq -> val ok = legal.any { it.from == sq }; if (ok) picked = sq; ok },
+                onDrop = { a, b -> attempt(a, b) }) { cell, _, moving ->
+                if (!moving && tab == 1) ArrowCanvas(ideas.map { it.move }, turned, Modifier.size(cell * 8))
+            }
+        }
+    }
+
+    val details: @Composable (Modifier) -> Unit = { rest ->
+        Column(rest.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(enabled = shown > 0 || tried.isNotEmpty(),
+                    onClick = { if (tried.isEmpty()) go(shown - 1) else tried = tried.dropLast(1) }) { Text("◀") }
+                Text(if (line.isEmpty()) "Start" else "${(line.size + 1) / 2}. ${sanOf(line).last()}  ${current?.label ?: ""}  ${score?.let { evalText(it) } ?: ""}",
+                    Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                TextButton(enabled = tried.isEmpty() && shown < game.moves.size, onClick = { go(shown + 1) }) { Text("▶") }
+                TextButton(onClick = { turned = !turned }) { Text("Flip") }
+            }
+            if (tried.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Variation, not your game", Modifier.weight(1f), color = Color(0xFFFFB74D))
+                TextButton(onClick = { tried = emptyList() }) { Text("Back to game") }
+            }
+            if (plies.size < game.moves.size && !failed)
+                LinearProgressIndicator({ plies.size / game.moves.size.toFloat() }, Modifier.fillMaxWidth())
+            TabRow(tab, containerColor = Color.Transparent) {
+                listOf("Moves", "Ideas", "Summary").forEachIndexed { i, name ->
+                    Tab(tab == i, { tab = i; if (i == 2) tried = emptyList() }, text = { Text(name) })
+                }
+            }
+            key(tab) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    Coach(if (tab == 2) Mood.FOCUSED else mood,
+                        if (tab != 2) text else if (plies.size < game.moves.size) "Still analysing. Your summary is nearly ready."
+                        else insight(game.moves, plies, side))
+                    if (tab == 0) {
+                        val sans = remember(game) { sanOf(game.moves) }
+                        sans.indices.chunked(2).forEach { pair ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("${pair.first() / 2 + 1}.", Modifier.width(32.dp))
+                                pair.forEach { i ->
+                                    FilterChip(shown == i + 1 && tried.isEmpty(), { go(i + 1) }, { Text(sans[i]) },
+                                        Modifier.weight(1f).padding(end = 6.dp))
+                                }
+                            }
+                        }
+                        TextButton(onClick = { clipboard.setText(AnnotatedString(game.pgn())) }) { Text("Copy PGN") }
+                    }
+                    if (tab == 1) {
+                        if (tried.isEmpty() && original != null) Text("Game continued ${sanOf(game.moves.take(shown + 1)).last()} (${evalText(original.after * if (shown % 2 == 0) 1 else -1)})")
+                        if (tried.isNotEmpty() && original != null && current != null) Text(
+                            "Game move ${sanOf(game.moves.take(shown + 1)).last()}: ${evalText(original.after * if (shown % 2 == 0) 1 else -1)}\n" +
+                                "Your ${sanOf(game.moves.take(shown) + tried.first()).last()} line now: ${score?.let { evalText(it) }}")
+                        Text("Tap an idea to try it", style = MaterialTheme.typography.labelMedium)
+                        ideas.filter { it.move.isNotEmpty() }.forEach {
+                            TextButton(onClick = { play(it.move) }) {
+                                Text("${sanOf(line + it.move).last()}   ${evalText(whiteView(it.score, line.size))}")
+                            }
+                        }
+                    }
+                    if (tab == 2 && plies.size == game.moves.size) Summary(game, plies, side, category,
+                        { side = it; category = "" }, { category = it }) { i -> go(i + 1); tab = 0 }
+                }
+            }
+        }
+    }
+
+    val screen = LocalConfiguration.current
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("← Back") }
+            Text("${game.white} vs ${game.black}  ${game.result}", style = MaterialTheme.typography.titleSmall)
+        }
+        if (screen.screenWidthDp > screen.screenHeightDp) Row(Modifier.weight(1f)) {
+            boardArea(Modifier.width(minOf(screen.screenHeightDp - 80, screen.screenWidthDp / 2).dp))
+            details(Modifier.weight(1f).padding(start = 8.dp))
+        } else {
+            boardArea(Modifier.widthIn(max = (screen.screenHeightDp * 0.48f).dp).fillMaxWidth().align(Alignment.CenterHorizontally))
+            details(Modifier.weight(1f))
+        }
+    }
+    if (promotions.isNotEmpty()) PromotionDialog(promotions, { play(it.toString()) }) { promotions = emptyList() }
+}
+
+@Composable
+private fun Summary(game: Record, plies: List<Ply>, side: Int, category: String,
+    onSide: (Int) -> Unit, onCategory: (String) -> Unit, onJump: (Int) -> Unit) {
+    val own = plies.indices.filter { it % 2 == side }
+    if (own.isEmpty()) return
+    Row { listOf(game.white, game.black).forEachIndexed { i, name ->
+        FilterChip(side == i, { onSide(i) }, { Text(name) }, Modifier.padding(end = 8.dp)) } }
+    val score = own.map { accuracy(plies[it].before, plies[it].after) }.average()
+    val loss = own.map { (plies[it].before.coerceIn(-1000, 1000) - plies[it].after.coerceIn(-1000, 1000)).coerceAtLeast(0) }.average()
+    Text("${score.toInt()}% accuracy", style = MaterialTheme.typography.headlineMedium)
+    LinearProgressIndicator({ (score / 100).toFloat() }, Modifier.fillMaxWidth().height(8.dp))
+    Text("Result ${game.result} · ${own.size} moves · average loss ${loss.toInt()} cp · ${opening(game.moves)}")
+    listOf("Brilliant", "Great", "Book", "Best", "Excellent", "Good", "Inaccuracy", "Mistake", "Blunder", "Miss").chunked(3).forEach { row ->
+        Row { row.forEach { label ->
+            val count = own.count { plies[it].label == label }
+            FilterChip(category == label, { onCategory(label) }, { Text("$label $count") },
+                Modifier.weight(1f).padding(end = 4.dp), enabled = count > 0)
+        } }
+    }
+    val sans = remember(game) { sanOf(game.moves) }
+    own.filter { plies[it].label == category }.forEach {
+        TextButton(onClick = { onJump(it) }) { Text("Move ${it / 2 + 1}: ${sans[it]}") }
+    }
+    Text("Important moments", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
+    moments(plies, side).forEach { (title, i) ->
+        TextButton(onClick = { onJump(i) }) { Text("$title · ${i / 2 + 1}${if (i % 2 == 0) "." else "..."} ${sans[i]}") }
+    }
+}
