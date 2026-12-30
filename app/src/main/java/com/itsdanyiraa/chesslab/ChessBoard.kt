@@ -1,6 +1,8 @@
 package com.itsdanyiraa.chesslab
 
 import androidx.compose.animation.core.*
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,6 +14,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -31,9 +36,22 @@ fun glyphOf(piece: Piece) = when (piece.pieceType?.name) {
     else -> ""
 }
 
+private val art = HashMap<String, ImageBitmap?>()
+
+/** Artwork from assets/pieces; the text symbol is only a fallback if a file is missing. */
 @Composable
-private fun Man(piece: Piece, size: TextUnit, modifier: Modifier = Modifier) = Text(glyphOf(piece), modifier,
-    fontSize = size, color = if (piece.pieceSide?.name == "WHITE") Color.White else Color.Black)
+private fun Man(piece: Piece, size: TextUnit, modifier: Modifier = Modifier) {
+    val kind = piece.pieceType?.name ?: return
+    val name = "pieces/" + (if (piece.pieceSide?.name == "WHITE") "w_" else "b_") + kind + ".png"
+    val context = LocalContext.current
+    if (name !in art) art[name] = runCatching {
+        context.assets.open(name).use { BitmapFactory.decodeStream(it).asImageBitmap() }
+    }.getOrNull()
+    val image = art[name]
+    if (image != null) Image(image, null, modifier.fillMaxSize().padding(1.dp))
+    else Text(glyphOf(piece), modifier, fontSize = size,
+        color = if (piece.pieceSide?.name == "WHITE") Color.White else Color.Black)
+}
 
 /**
  * The one board used by play, analysis and What If. It draws, slides and drags; callers decide what
@@ -115,8 +133,8 @@ fun ChessBoard(
                             sq == check -> Color(0xFFE53935)
                             sq == selected -> Color(0xFFE0B84C)
                             moves.lastOrNull()?.take(4)?.uppercase()?.chunked(2)?.contains(sq.name) == true -> Color(0xFFC9B458)
-                            (rank + file) % 2 == 0 -> Color(0xFF5B4B8A)
-                            else -> Color(0xFFB9B0D6)
+                            (rank + file) % 2 == 0 -> Color(0xFF7D5CC6)
+                            else -> Color(0xFFDDD3F5)
                         })
                         .border(if (target) 4.dp else 0.dp, if (target) Color(0xFF2EE6A6) else Color.Transparent)
                         .semantics { contentDescription = "${sq.name} ${piece.name}" }

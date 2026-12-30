@@ -45,7 +45,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
-                primary = Color(0xFFA77BFF), background = Color(0xFF0B0D1A))) {
+                primary = Color(0xFFA855F7), onPrimary = Color.White, background = Color(0xFF0A0616),
+                surface = Color(0xFF0F0920), surfaceVariant = Color(0xFF1C1038), outline = Color(0xFF7C3AED))) {
                 Surface(Modifier.fillMaxSize()) { App() }
             }
         }
