@@ -1,5 +1,6 @@
 package com.itsdanyiraa.chesslab
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -69,7 +70,7 @@ fun WhatIf(game: Record, start: Int, engine: Engine, onExit: () -> Unit) {
         return found.size == 1
     }
     BoardFrame(turned, now?.let { whiteView(it.here.first().score, line.size) }, false,
-        Modifier.widthIn(max = 448.dp).fillMaxWidth()) {
+        Modifier.widthIn(max = minOf(448, LocalConfiguration.current.screenHeightDp - 120).coerceAtLeast(200).dp).fillMaxWidth()) {
         ChessBoard(line, turned, from, legal, checkedKing(board),
             onTap = { sq -> if (from == null || !legal.any { it.from == from && it.to == sq })
                 picked = sq.takeIf { s -> legal.any { it.from == s } } else attempt(from, sq) },

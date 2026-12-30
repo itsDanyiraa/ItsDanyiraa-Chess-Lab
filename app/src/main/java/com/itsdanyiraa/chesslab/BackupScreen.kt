@@ -1,5 +1,7 @@
 package com.itsdanyiraa.chesslab
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -60,7 +62,7 @@ fun BackupScreen(onMenu: () -> Unit) {
             message = if (pending == null) "That file is damaged or is not a Chess Lab backup. Nothing changed." else ""
         }
     }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = onMenu) { Text("\u2190 Menu") }
         Text("Backup holds your games, puzzles, rating and settings.")
         Button(onClick = { save.launch("chess-lab-backup.txt") }) { Text("Export backup") }

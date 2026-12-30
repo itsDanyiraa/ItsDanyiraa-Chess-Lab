@@ -94,6 +94,12 @@ class EngineTest {
         assertTrue(tina.say("strong", 4) == null)
     }
 
+    @Test fun everyEndingHasALine() {
+        val moves = "f2f3 e7e5 g2g4 d8h4".split(" ")
+        for (resigned in listOf(true, false)) for (mated in listOf(true, false)) for (won in listOf(true, false))
+            assertTrue(Persona().ending(moves, resigned, mated, won).isNotBlank())
+    }
+
     @Test fun hangingQueenIsWarned() =
         assertEquals(true, Persona().herMove("e2e4 e7e5 d1g4 d7d5".split(" "), 0)?.second)
 

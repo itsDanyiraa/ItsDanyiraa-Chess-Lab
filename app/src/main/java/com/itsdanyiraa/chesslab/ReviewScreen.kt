@@ -1,5 +1,7 @@
 package com.itsdanyiraa.chesslab
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalConfiguration
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -51,9 +53,12 @@ fun ReviewScreen(onMenu: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     val games = remember { loadGames(context).reversed() }
     var game by remember { mutableStateOf<Record?>(null) }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp).verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally) {
+    BackHandler(game != null) { game = null }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 8.dp)) {
         TextButton(onClick = { if (game == null) onMenu() else game = null }) { Text("\u2190 Back") }
+        val scroll = key(game) { rememberScrollState() }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
+            horizontalAlignment = Alignment.CenterHorizontally) {
         val current = game
         if (current == null) {
             if (games.isEmpty()) Text("No finished games yet. Completed games appear here.")
@@ -67,6 +72,7 @@ fun ReviewScreen(onMenu: () -> Unit) {
             Analysis(current)
             TextButton(onClick = { clipboard.setText(AnnotatedString(current.pgn())) }) { Text("Copy PGN") }
         }
+    }
     }
 }
 
@@ -125,7 +131,9 @@ private fun Analysis(game: Record) {
                 val loss = own.map { (it.before.coerceIn(-1000, 1000) - it.after.coerceIn(-1000, 1000)).coerceAtLeast(0) }.average()
                 val counts = listOf("Brilliant", "Great", "Book", "Best", "Excellent", "Good", "Inaccuracy", "Mistake", "Blunder", "Miss")
                     .joinToString("\n") { label -> "$label: ${own.count { it.label == label }}" }
-                Text("$name: accuracy ${score.toInt()}%, average loss ${loss.toInt()} cp\n$counts", Modifier.padding(8.dp))
+                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Text("$name: accuracy ${score.toInt()}%, average loss ${loss.toInt()} cp\n$counts", Modifier.padding(12.dp))
+                }
             }
         }
         return
@@ -137,14 +145,11 @@ private fun Analysis(game: Record) {
     val sign = if (shown % 2 == 0) 1 else -1
     val score = terminalScore(board) ?: plies.getOrNull(shown)?.let { it.before * sign }
         ?: plies.getOrNull(shown - 1)?.let { -it.after * sign }
-    BoardFrame(turned, score, false, Modifier.widthIn(max = 448.dp).fillMaxWidth()) {
+    BoardFrame(turned, score, false, Modifier.widthIn(max = minOf(448, LocalConfiguration.current.screenHeightDp - 120).coerceAtLeast(200).dp).fillMaxWidth()) {
         ChessBoard(game.moves.take(shown), turned) { cell, _, moving ->
             if (top.isNotEmpty() && !moving) ArrowCanvas(top, turned, Modifier.size(cell * 8))
         }
     }
-    if (top.isNotEmpty()) Text("Candidates: " + top.joinToString(", ") { sanOf(game.moves.take(shown) + it).last() })
-    OutlinedButton(onClick = { explore = true }) { Text("What if? Explore from here") }
-    TextButton(onClick = { turned = !turned }) { Text("Flip board") }
     Row {
         TextButton(enabled = shown > 0, onClick = { shown-- }) { Text("\u25C0 Previous") }
         TextButton(enabled = shown < game.moves.size, onClick = { shown++ }) { Text("Next \u25B6") }
@@ -158,12 +163,16 @@ private fun Analysis(game: Record) {
         if (ply.best.isNotEmpty()) Text("Engine's first choice: ${sanOf(moves.dropLast(1) + ply.best).last()}")
         Text(explainPlayed(moves, ply.label, ply.best, ply.reply, ply.after), Modifier.padding(8.dp))
     }
+    if (top.isNotEmpty()) Text("Candidates: " + top.joinToString(", ") { sanOf(game.moves.take(shown) + it).last() })
+    OutlinedButton(onClick = { explore = true }) { Text("What if? Explore from here") }
+    TextButton(onClick = { turned = !turned }) { Text("Flip board") }
     val sans = remember(game) { sanOf(game.moves) }
     sans.indices.chunked(2).forEach { pair ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("${pair.first() / 2 + 1}.")
             pair.forEach { i ->
-                TextButton(onClick = { shown = i + 1 }) {
+                TextButton(onClick = { shown = i + 1 },
+                    colors = if (shown == i + 1) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.textButtonColors()) {
                     Text(sans[i] + (plies.getOrNull(i)?.let { " (${it.label})" } ?: ""))
                 }
             }

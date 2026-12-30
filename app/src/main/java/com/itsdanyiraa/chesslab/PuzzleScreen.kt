@@ -1,5 +1,6 @@
 package com.itsdanyiraa.chesslab
 
+import androidx.compose.ui.platform.LocalConfiguration
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -114,7 +115,7 @@ fun PuzzleScreen(onMenu: () -> Unit) {
 
         Text("Puzzle ${at % order.size + 1} of ${order.size}. ${if (white) "White" else "Black"} to move.")
         Text("Streak $streak. Solved first try: ${puzzles.count { it.solved > 0 }}")
-        BoardFrame(!white, null, false, Modifier.widthIn(max = 448.dp).fillMaxWidth()) {
+        BoardFrame(!white, null, false, Modifier.widthIn(max = minOf(448, LocalConfiguration.current.screenHeightDp - 120).coerceAtLeast(200).dp).fillMaxWidth()) {
             ChessBoard(line, !white, picked, legal, checkedKing(board),
                 onTap = { sq -> val from = picked
                     if (from != null && legal.any { it.from == from && it.to == sq }) drop(from, sq)

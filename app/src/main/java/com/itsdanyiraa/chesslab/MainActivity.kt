@@ -259,8 +259,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
     LaunchedEffect(status) {
         val mated = board.isMated()
         val youWon = mated && (board.sideToMove.name == "WHITE") != white
-        // Her own mating move is announced by herMove.
-        if (ai && moves.isNotEmpty() && (resigned.isNotEmpty() || isOver(board)) && !(mated && !youWon))
+        if (ai && moves.isNotEmpty() && (resigned.isNotEmpty() || isOver(board)))
             inbox.post(tina.ending(moves, resigned.isNotEmpty(), mated, youWon), true, true)
         if (moves.isNotEmpty() && (isOver(board) || resigned.isNotEmpty())) {
             val result = when {
@@ -278,29 +277,36 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
+    val toolbar: @Composable () -> Unit = {
         Row {
             TextButton(onClick = onMenu) { Text("\u2190 Menu") }
             TextButton(onClick = { drawing = !drawing; if (!drawing) drawn = emptyList(); selected = null }) { Text("Draw: ${if (drawing) "On" else "Off"}") }
             if (drawn.isNotEmpty()) TextButton(onClick = { drawn = emptyList() }) { Text("Clear") }
             TextButton(onClick = { sounds.play("click"); settings = true }) { Text("\u2699") }
         }
+    }
+    val panel: @Composable () -> Unit = {
         // Fixed height: nothing in here can push the board.
-        Column(Modifier.height(176.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.height(if (ai) 140.dp else 32.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (check != null && !board.isMated()) "CHECK! $status" else status,
                 color = if (check != null) Color(0xFFFF5C5C) else Color.Unspecified)
             if (ai) Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.border(3.dp, Color(mood.color), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))) {
-                        Portrait(118, mood.title)
+                    Box(Modifier.border(3.dp, Color(mood.color), androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.BottomCenter) {
+                        Portrait(112, mood.title)
+                        Text(if (aiTurn && error.isEmpty()) "Thinking\u2026" else "${mood.title}  $eval",
+                            Modifier.background(Color(0xCC0A0616)).padding(horizontal = 4.dp),
+                            style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
-                    Text(if (aiTurn && error.isEmpty()) "Thinking\u2026" else "${mood.title}  $eval",
-                        style = MaterialTheme.typography.labelSmall)
                 }
                 Card(Modifier.padding(6.dp).fillMaxWidth().fillMaxHeight()) {
-                    val talk = if (error.isNotEmpty()) error else inbox.current?.text ?: ""
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp)) {
+                    val ended = isOver(board) || resigned.isNotEmpty()
+                    val talk = error.ifEmpty { inbox.current?.text.orEmpty() }
+                        .ifBlank { if (ended) status else if (aiTurn) "Let me think." else "Your move." }
+                    val talkScroll = rememberScrollState()
+                    LaunchedEffect(talk) { talkScroll.scrollTo(0) }
+                    Column(Modifier.verticalScroll(talkScroll).padding(8.dp)) {
                         Text("CHERY TINA \u00B7 ${if (gameElo > 0) "Matched strength $gameElo" else level.label}", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary)
                         Crossfade(talk, animationSpec = tween(300), label = "talk") { Text(it) }
@@ -310,7 +316,9 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 }
             }
         }
-        BoardFrame(turned, bar?.second, bar?.first != history, Modifier.widthIn(max = minOf(560, LocalConfiguration.current.screenHeightDp / 2).dp).fillMaxWidth()) {
+    }
+    val boardArea: @Composable (Modifier) -> Unit = { size ->
+        BoardFrame(turned, bar?.second, bar?.first != history, size) {
             ChessBoard(moves, turned, selected, legal, check, onTap = { tap(it) },
                 onDragStart = { sq ->
                     val mine = board.getPiece(sq).pieceSide?.name == if (white) "WHITE" else "BLACK"
@@ -349,12 +357,17 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                 if (drawing) ({ mark: String -> drawn = if (mark in drawn) drawn - mark else drawn + mark }) else null)
             }
         }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+    }
+    val controls: @Composable (Modifier) -> Unit = { rest ->
+        Column(rest.fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally) {
-        if (ai) Row {
-            TextButton(enabled = !aiTurn && legal.isNotEmpty(), onClick = { help(false) }) { Text("Hint") }
-            TextButton(enabled = !aiTurn && legal.isNotEmpty(), onClick = { help(true) }) { Text("Show best moves") }
-            TextButton(enabled = tips.isNotEmpty(), onClick = { tips = emptyList() }) { Text("Hide") }
+        if (ai) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = { help(false) }, enabled = !aiTurn && legal.isNotEmpty(), modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Hint", maxLines = 1) }
+            FilledTonalButton(onClick = { help(true) }, enabled = !aiTurn && legal.isNotEmpty(), modifier = Modifier.weight(1.8f),
+                contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Show best moves", maxLines = 1) }
+            FilledTonalButton(onClick = { tips = emptyList() }, enabled = tips.isNotEmpty(), modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Hide", maxLines = 1) }
         }
         if (ratingNote.isNotEmpty()) Text(ratingNote)
         if (queue.isNotEmpty()) {
@@ -385,6 +398,19 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
             }) { Text("Redo") }
         }
         }
+    }
+
+    val screen = LocalConfiguration.current
+    val root = Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp)
+    if (screen.screenWidthDp > screen.screenHeightDp) Row(root, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        boardArea(Modifier.width(minOf(screen.screenHeightDp - 56, screen.screenWidthDp / 2).dp))
+        Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+            toolbar(); panel(); controls(Modifier.weight(1f))
+        }
+    } else Column(root, horizontalAlignment = Alignment.CenterHorizontally) {
+        toolbar(); panel()
+        boardArea(Modifier.widthIn(max = minOf(560, screen.screenHeightDp / 2).dp).fillMaxWidth())
+        controls(Modifier.weight(1f))
     }
 
     if (settings) AlertDialog(

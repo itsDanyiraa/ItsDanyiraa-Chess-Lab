@@ -1,5 +1,6 @@
 package com.itsdanyiraa.chesslab
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
@@ -85,6 +86,12 @@ fun App() {
             val glow by rememberInfiniteTransition(label = "glow").animateFloat(0.35f, 1f,
                 infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "edge")
             val provisional = prefs.getInt("ratedGames", 0) < PROVISIONAL_GAMES
+            // Only an unfinished game can be resumed. The saved data itself is left alone.
+            val resumable = remember {
+                val moves = prefs.getString("history", "")!!.split(" ").filter { it.isNotEmpty() }
+                prefs.getString("resigned", "").isNullOrEmpty() && moves.isNotEmpty() &&
+                    runCatching { !isOver(boardOf(moves)) }.getOrDefault(false)
+            }
             Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
                 .graphicsLayer { alpha = fade.value }.padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
@@ -101,7 +108,7 @@ fun App() {
                         if (adaptive) Stat("Tina's matched strength", "$rating", Modifier.weight(1f))
                         else Stat("Tina plays", Level.entries[level].label, Modifier.weight(1f))
                     }
-                    if (!prefs.getString("history", "").isNullOrEmpty())
+                    if (resumable)
                         Tile("Continue saved game", Modifier.fillMaxWidth()) { start(prefs.getBoolean("ai", false), false) }
                     Button(onClick = { start(true, true) }, shape = RoundedCornerShape(18.dp),
                         border = BorderStroke(2.dp, Lilac.copy(alpha = glow)),
@@ -145,7 +152,7 @@ private val Lilac = Color(0xFFC9A6FF)
 @Composable
 private fun Hero() {
     val image = load(LocalContext.current, "chery_tina.png")
-    Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(24.dp))) {
+    Box(Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * 0.36f).coerceIn(180f, 300f).dp).clip(RoundedCornerShape(24.dp))) {
         if (image != null) Image(image, "Chery Tina", Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
         else Box(Modifier.align(Alignment.Center)) { Portrait(200) }
