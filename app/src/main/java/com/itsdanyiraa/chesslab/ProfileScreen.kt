@@ -22,6 +22,7 @@ fun ProfileScreen(onMenu: () -> Unit) {
     val history = prefs.getString("ratingHistory", "")!!.split(",").mapNotNull { it.toIntOrNull() }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp).verticalScroll(rememberScrollState())) {
         TextButton(onClick = onMenu) { Text("\u2190 Menu") }
+        Portrait(140)
         Text("Your rating: $rating" + if (rated < PROVISIONAL_GAMES) " (Provisional)" else "",
             style = MaterialTheme.typography.headlineSmall)
         Text("In-app estimate from $rated rated games. Not a FIDE or online rating.")

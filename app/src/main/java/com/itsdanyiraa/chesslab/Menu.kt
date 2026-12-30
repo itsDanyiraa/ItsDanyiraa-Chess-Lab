@@ -46,25 +46,6 @@ fun Portrait(size: Int, mood: String = "") {
 }
 
 @Composable
-private fun RowScope.Tile(label: String, onClick: () -> Unit) =
-    OutlinedButton(onClick, Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(16.dp),
-        contentPadding = PaddingValues(horizontal = 8.dp)) { Text(label, maxLines = 1) }
-
-/** The key art, faded into the background at the bottom. */
-@Composable
-private fun Hero() {
-    val context = LocalContext.current
-    val image = remember { load(context, "tina_hero.jpg") }
-    if (image != null) Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().aspectRatio(1.15f)
-        .clip(RoundedCornerShape(24.dp))) {
-        Image(image, "Chery Tina", Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-            alignment = Alignment.TopCenter)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0.7f to Color.Transparent, 1f to Color(0xFF1D123C))))
-    } else Portrait(160)
-}
-
-@Composable
 fun App() {
     val prefs = LocalContext.current.getSharedPreferences("game", 0)
     var screen by remember { mutableStateOf("menu") }
@@ -83,6 +64,8 @@ fun App() {
         edit.apply()
         screen = if (ai) "ai" else "local"
     }
+    val wide = Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 52.dp)
+    val round = RoundedCornerShape(16.dp)
     BackHandler(screen != "menu") { screen = "menu" }
     Box(Modifier.fillMaxSize().background(
         Brush.verticalGradient(listOf(Color(0xFF151A3A), Color(0xFF2A1650), Color(0xFF0B0D1A))))) {
@@ -91,41 +74,32 @@ fun App() {
         else if (screen == "profile") ProfileScreen { screen = "menu" }
         else if (screen == "review") ReviewScreen { screen = "menu" }
         else if (screen != "menu") GameScreen(screen == "ai") { screen = "menu" }
-        else Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+        else Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Hero()
-            Text("ItsDanyiraa Chess Lab", style = MaterialTheme.typography.headlineMedium)
+            Text("ITS DANYIRAA CHESS LAB", style = MaterialTheme.typography.headlineSmall)
             Text("One Mind. Many Worlds.", color = MaterialTheme.colorScheme.primary)
-            Text(if (adaptive) "Your rating $rating" +
+            Box(Modifier.clip(RoundedCornerShape(20.dp))) { Portrait(120) }
+            Text(if (adaptive) "Your rating: $rating" +
                 (if (prefs.getInt("ratedGames", 0) < PROVISIONAL_GAMES) " (Provisional)" else "") +
-                ". Tina matches you."
-                else "Manual: ${Level.entries[level].label}")
-            Button(onClick = { start(true, true) }, Modifier.fillMaxWidth().height(60.dp)) {
-                Text("\u25B6  Play vs Chery Tina", style = MaterialTheme.typography.titleLarge)
+                "\nTina's matched strength: $rating"
+                else "CHERY TINA \u00B7 ${Level.entries[level].label}")
+            OutlinedButton(modifier = wide, shape = round, onClick = { adaptive = !adaptive; prefs.edit().putBoolean("adaptive", adaptive).apply() }) {
+                Text(if (adaptive) "Mode: Adaptive (default)" else "Mode: Manual Elo")
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile(if (adaptive) "Adaptive" else "Manual Elo") {
-                    adaptive = !adaptive; prefs.edit().putBoolean("adaptive", adaptive).apply()
-                }
-                Tile("Play: ${listOf("White", "Black", "Random")[choice]}") { choice = (choice + 1) % 3 }
-            }
-            if (!adaptive) OutlinedButton(onClick = {
+            if (!adaptive) OutlinedButton(modifier = wide, shape = round, onClick = {
                 manual = (manual + 1) % Level.entries.size
                 prefs.edit().putInt("manual", manual).apply()
-            }, Modifier.fillMaxWidth()) { Text("Difficulty: ${Level.entries[manual].label}") }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile("Local 2 Players") { start(false, true) }
-                Tile("Games & Analysis") { screen = "review" }
+            }) { Text("Difficulty: ${Level.entries[manual].label}") }
+            OutlinedButton(modifier = wide, shape = round, onClick = { choice = (choice + 1) % 3 }) {
+                Text("You play: ${listOf("White", "Black", "Random")[choice]}")
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile("Puzzles") { screen = "puzzles" }
-                Tile("Profile & Rivalry") { screen = "profile" }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile("Backup & Restore") { screen = "backup" }
-            }
+            Button(modifier = wide, shape = round, onClick = { start(true, true) }) { Text("\u265E Play vs Chery Tina") }
+            Button(modifier = wide, shape = round, onClick = { start(false, true) }) { Text("\u265F\uFE0E Local 2 Players / Free Practice") }
+            OutlinedButton(modifier = wide, shape = round, onClick = { screen = "review" }) { Text("Saved games & review") }
+            OutlinedButton(modifier = wide, shape = round, onClick = { screen = "puzzles" }) { Text("Puzzles from my mistakes") }
+            OutlinedButton(modifier = wide, shape = round, onClick = { screen = "backup" }) { Text("Backup & restore") }
+            OutlinedButton(modifier = wide, shape = round, onClick = { screen = "profile" }) { Text("Profile & rival history") }
             if (!prefs.getString("history", "").isNullOrEmpty())
                 TextButton(onClick = { start(prefs.getBoolean("ai", false), false) }) { Text("Continue saved game") }
         }

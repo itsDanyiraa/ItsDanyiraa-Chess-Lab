@@ -190,4 +190,11 @@ class EngineTest {
         assertTrue(decodeBackup(text.dropLast(3)) == null)
         assertTrue(decodeBackup(text.replaceFirst("|I|", "|S|")) == null)
     }
+
+    @Test fun startingKingsAndQueens() {
+        val board = boardOf(emptyList())
+        listOf("E1" to "WHITE_KING", "D1" to "WHITE_QUEEN", "E8" to "BLACK_KING", "D8" to "BLACK_QUEEN").forEach { (at, piece) ->
+            assertEquals(piece, board.getPiece(com.github.bhlangonijr.chesslib.Square.valueOf(at)).name)
+        }
+    }
 }
