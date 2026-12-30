@@ -88,9 +88,9 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
     val aiTurn = ai && legal.isNotEmpty() && (board.sideToMove.name == "WHITE") != white
     var error by remember { mutableStateOf("") }
     var eval by remember { mutableStateOf("") }
-    val wing = remember { if (ai) attackedWing(habits(loadGames(context))) else null }
-    val inbox = remember { Inbox("You're playing ${if (white) "White" else "Black"}. " + ((if (ai) loadGames(context).let { g -> habits(g).let { h ->
-        if (h.isEmpty()) memory(g) else sentence(h[g.size % h.size], g.size / h.size) } } else null) ?: "Good luck!") + ((if (ai) weaknesses(studied(context)).firstOrNull() else null)
+    val wing = remember { if (ai) attackedWing(habits(since(loadGames(context), prefs.getLong("memorySince", 0)))) else null }
+    val inbox = remember { Inbox("You're playing ${if (white) "White" else "Black"}. " + ((if (ai) since(loadGames(context), prefs.getLong("memorySince", 0)).let { g -> habits(g).let { h ->
+        if (h.isEmpty()) memory(g) else sentence(h[g.size % h.size], g.size / h.size) } } else null) ?: "Good luck!") + ((if (ai) weaknesses(studied(context, "memorySince")).firstOrNull() else null)
         ?.let { " Watch out today: in ${it.second} reviewed games you were ${it.first}." } ?: "")) }
     val tina = remember { Persona() }
     LaunchedEffect(history) { inbox.moved(history.split(" ").count { it.isNotEmpty() }) }
@@ -353,10 +353,6 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
                         Text(mark, color = Color.White, fontSize = glyph * 0.25f)
                     }
                 }
-            }
-            if (ai && !aiTurn) threat(board)?.let { (name, square) ->
-                if (inbox.current?.text?.contains(name) == true)
-                    MarkLayer(listOf(square.name.lowercase()), turned, Color(0xD0E53935), Modifier.size(cell * 8))
             }
             if (tips.isNotEmpty()) ArrowCanvas(tips.map { it.move }, turned, Modifier.size(cell * 8))
             if (queue.isNotEmpty()) MarkLayer(queue, turned, Color(0xB0FF8A3D), Modifier.size(cell * 8))

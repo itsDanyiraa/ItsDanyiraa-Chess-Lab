@@ -15,7 +15,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 /** Reviewed games only, oldest first. */
-fun studied(context: android.content.Context): List<GameStat> = loadGames(context).mapNotNull { game ->
+fun studied(context: android.content.Context, key: String = "statsSince"): List<GameStat> =
+    since(loadGames(context), context.getSharedPreferences("game", 0).getLong(key, 0)).mapNotNull { game ->
     val file = java.io.File(context.filesDir, "analysis/${game.time}.txt")
     if (!file.exists()) null
     else runCatching { decodeAnalysis(game.moves, file.readText())?.let { gameStat(game, it) } }.getOrNull()
@@ -51,7 +52,8 @@ private fun Bars(values: List<Int>, low: Int, high: Int) =
 fun ProfileScreen(onMenu: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("game", 0) }
-    val games = remember { loadGames(context) }
+    val games = remember { since(loadGames(context), prefs.getLong("statsSince", 0)) }
+    val learned = remember { since(loadGames(context), prefs.getLong("memorySince", 0)) }
     val stats = remember { profile(games) }
     val reviewed = remember { studied(context) }
     var recent by remember { mutableStateOf(false) }
@@ -88,10 +90,10 @@ fun ProfileScreen(onMenu: () -> Unit) {
         }
         if (history.size >= 2) Panel("Rating progress") {
             Bars(history, history.min(), history.max())
-            Text("Last ${history.size} rated games: ${history.min()} to ${history.max()}")
+            Text("Last ${history.size} rated games: started at ${history.first()}, now ${history.last()}")
         }
         Panel("What I remember about you") {
-            val known = remember { habits(games) }
+            val known = remember { habits(learned) }
             if (known.isEmpty()) Text("I need to see a habit in at least three games before I trust it.")
             known.forEachIndexed { i, h ->
                 Text(sentence(h, i))
@@ -118,6 +120,9 @@ fun ProfileScreen(onMenu: () -> Unit) {
                     }
             }
         }
+        val puzzles = remember { puzzleSummary(loadPuzzles(context).map { difficulty(it) to it }) }
+        if (puzzles.isNotEmpty()) Panel("Puzzle progress") { puzzles.forEach { Text(it) } }
+        Panel("Fresh start") { ResetPanel(context, onMenu) }
         val openings = shown.filter { it.opening != "Not recognised" }.groupBy { it.opening }.filterValues { it.size >= 2 }
         if (openings.isNotEmpty()) Panel("Openings") {
             openings.entries.sortedByDescending { it.value.size }.forEach { (name, list) ->
