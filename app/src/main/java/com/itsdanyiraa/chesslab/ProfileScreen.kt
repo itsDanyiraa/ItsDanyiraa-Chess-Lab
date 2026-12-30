@@ -1,5 +1,14 @@
 package com.itsdanyiraa.chesslab
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -22,31 +31,70 @@ fun studied(context: android.content.Context, key: String = "statsSince"): List<
     else runCatching { decodeAnalysis(game.moves, file.readText())?.let { gameStat(game, it) } }.getOrNull()
 }
 
+private val card = Color(0xFF1C1038)
+private val lilac = Color(0xFFC9A6FF)
+private val win = Color(0xFF66D19E)
+private val drawn = Color(0xFF9AA4C0)
+private val loss = Color(0xFFFF6B81)
+
 @Composable
 private fun Panel(title: String, content: @Composable ColumnScope.() -> Unit) =
-    Card(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-            content()
-        }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(card).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = lilac)
+        content()
     }
 
 @Composable
-private fun RowScope.Stat(value: String, label: String) =
-    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.headlineSmall)
-        Text(label, style = MaterialTheme.typography.labelSmall)
+private fun RowScope.Stat(value: String, label: String, tint: Color = Color.White) =
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(card).padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = tint)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = lilac)
     }
 
+/** A labelled horizontal bar; share is 0 to 1. */
 @Composable
-private fun Bars(values: List<Int>, low: Int, high: Int) =
-    Row(Modifier.fillMaxWidth().height(72.dp), verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        values.forEach {
-            Box(Modifier.weight(1f).height((8 + 64 * (it - low) / (high - low).coerceAtLeast(1)).dp)
-                .background(MaterialTheme.colorScheme.primary))
+private fun Meter(name: String, value: String, share: Float, tint: Color) {
+    val filled by animateFloatAsState(share.coerceIn(0f, 1f), tween(600), label = "meter")
+    Column {
+        Row { Text(name, Modifier.weight(1f)); Text(value, color = lilac) }
+        Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF2E2150))) {
+            Box(Modifier.fillMaxWidth(filled).fillMaxHeight().background(tint))
         }
     }
+}
+
+/** Oldest on the left, with the range written so a fall can't read as a rise. */
+@Composable
+private fun LineChart(values: List<Int>) {
+    Canvas(Modifier.fillMaxWidth().height(110.dp).padding(6.dp)) {
+        val low = values.min()
+        val span = (values.max() - low).coerceAtLeast(1)
+        val points = values.mapIndexed { i, v ->
+            Offset(size.width * i / (values.size - 1), size.height * (1f - (v - low).toFloat() / span))
+        }
+        points.zipWithNext().forEach { (a, b) -> drawLine(lilac, a, b, 3.dp.toPx(), StrokeCap.Round) }
+        points.forEach { drawCircle(Color.White, 4.dp.toPx(), it) }
+    }
+    Text("First ${values.first()} · now ${values.last()} · range ${values.min()} to ${values.max()}",
+        style = MaterialTheme.typography.labelSmall)
+}
+
+@Composable
+private fun Ring(wins: Int, draws: Int, losses: Int, rate: String) = Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
+    Canvas(Modifier.fillMaxSize().padding(6.dp)) {
+        val total = (wins + draws + losses).coerceAtLeast(1)
+        var from = -90f
+        drawArc(Color(0x33FFFFFF), 0f, 360f, false, style = Stroke(10.dp.toPx()))
+        listOf(wins to win, draws to drawn, losses to loss).forEach { (n, tint) ->
+            val sweep = 360f * n / total
+            drawArc(tint, from, sweep, false, style = Stroke(10.dp.toPx()))
+            from += sweep
+        }
+    }
+    Text(rate, fontWeight = FontWeight.Bold, color = Color.White)
+}
 
 @Composable
 fun ProfileScreen(onMenu: () -> Unit) {
@@ -56,79 +104,115 @@ fun ProfileScreen(onMenu: () -> Unit) {
     val learned = remember { since(loadGames(context), prefs.getLong("memorySince", 0)) }
     val stats = remember { profile(games) }
     val reviewed = remember { studied(context) }
-    var recent by remember { mutableStateOf(false) }
-    val shown = if (recent) reviewed.takeLast(10) else reviewed
+    val accuracy = remember {
+        games.mapNotNull { game ->
+            val file = java.io.File(context.filesDir, "analysis/${game.time}.txt")
+            if (!file.exists()) null else runCatching {
+                decodeAnalysis(game.moves, file.readText())?.let { gameStat(game, it) }
+            }.getOrNull()?.let { game.time to it.accuracy }
+        }.toMap()
+    }
+    var tab by rememberSaveable { mutableStateOf(0) }
+    var unit by rememberSaveable { mutableStateOf(0) }
     val rated = prefs.getInt("ratedGames", 0)
     val history = prefs.getString("ratingHistory", "")!!.split(",").mapNotNull { it.toIntOrNull() }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        TextButton(onClick = onMenu, Modifier.align(Alignment.Start)) { Text("\u2190 Menu") }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Portrait(96)
-            Column(Modifier.padding(start = 14.dp)) {
-                Text("${prefs.getInt("rating", 1000)}", style = MaterialTheme.typography.displaySmall)
-                Text("Your rating" + if (rated < PROVISIONAL_GAMES) " (Provisional)" else "")
-                Text("$rated rated games, in-app estimate", style = MaterialTheme.typography.labelSmall)
-            }
-        }
-        Panel("Against Chery Tina") {
-            if (stats.games == 0) Text("Finish a game against me and your record starts here.")
-            else {
-                Row { Stat("${stats.wins}", "Wins"); Stat("${stats.draws}", "Draws"); Stat("${stats.losses}", "Losses") }
-                Row(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))) {
-                    listOf(stats.wins to Color(0xFF66BB6A), stats.draws to Color(0xFF90A4AE),
-                        stats.losses to Color(0xFFEF5350)).filter { it.first > 0 }.forEach {
-                        Box(Modifier.weight(it.first.toFloat()).fillMaxHeight().background(it.second))
-                    }
+
+    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextButton(onClick = onMenu) { Text("\u2190 Menu") }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF4A2391), Color(0xFF1C1038)))).padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Portrait(80)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text("${prefs.getInt("rating", 1000)}", style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(if (rated < PROVISIONAL_GAMES) "Provisional rating" else "Your rating", color = lilac)
+                    Text("$rated rated · in-app estimate", style = MaterialTheme.typography.labelSmall)
                 }
-                Row {
-                    if (stats.games >= NEEDED) Stat("${stats.winRate}%", "Win rate")
-                    Stat("${stats.streak}", "Current streak")
-                    Stat("${stats.bestStreak}", "Best streak")
+                Ring(stats.wins, stats.draws, stats.losses,
+                    if (stats.games >= NEEDED) "${stats.winRate}%" else "${stats.games} played")
+            }
+            TabRow(tab, containerColor = Color.Transparent) {
+                listOf("Overview", "Trends", "Skills").forEachIndexed { i, name ->
+                    Tab(tab == i, { tab = i }, text = { Text(name) })
                 }
             }
-        }
-        if (history.size >= 2) Panel("Rating progress") {
-            Bars(history, history.min(), history.max())
-            Text("Last ${history.size} rated games: started at ${history.first()}, now ${history.last()}")
-        }
-        Panel("What I remember about you") {
-            val known = remember { habits(learned) }
-            if (known.isEmpty()) Text("I need to see a habit in at least three games before I trust it.")
-            known.forEachIndexed { i, h ->
-                Text(sentence(h, i))
-                Text("${h.games} of ${h.total} games, confidence ${h.confidence}, ${h.trend}, last seen " +
-                    java.text.DateFormat.getDateInstance().format(java.util.Date(h.last)),
-                    style = MaterialTheme.typography.labelSmall)
-            }
-        }
-        Panel("Tina's report") { report(shown).forEach { Text(it) } }
-        if (reviewed.size > 10) OutlinedButton(onClick = { recent = !recent }) {
-            Text(if (recent) "Showing last 10 reviewed games" else "Showing all reviewed games")
-        }
-        if (shown.size >= NEEDED) {
-            Panel("Accuracy by game") {
-                Bars(shown.takeLast(20).map { it.accuracy.toInt() }, 0, 100)
-                Text("Average ${shown.map { it.accuracy }.average().toInt()}%")
-            }
-            Panel("Move quality") {
-                val labels = shown.flatMap { it.labels }
-                listOf("Brilliant", "Great", "Best", "Excellent", "Good", "Book", "Inaccuracy", "Mistake", "Blunder", "Miss")
-                    .forEach { name ->
-                        val n = labels.count { it == name }
-                        if (n > 0) Text("$name: $n (${n * 100 / labels.size}%)")
+            if (tab == 0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Stat("${stats.wins}", "Wins", win); Stat("${stats.draws}", "Draws", drawn); Stat("${stats.losses}", "Losses", loss)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Stat("${stats.streak}", "Current streak"); Stat("${stats.bestStreak}", "Best streak"); Stat("${stats.games}", "Games vs Tina")
+                }
+                Panel("Rating progression") {
+                    if (history.size >= 2) LineChart(history) else Text("Two rated games are needed to draw this.")
+                }
+                Panel("What Tina remembers") {
+                    val known = remember { habits(learned) }
+                    if (known.isEmpty()) Text("I need to see a habit in at least three games before I trust it.")
+                    known.forEachIndexed { i, h ->
+                        Text(sentence(h, i))
+                        Meter("Confidence ${h.confidence}, ${h.trend}", "${h.games} of ${h.total} games",
+                            h.games.toFloat() / h.total, lilac)
+                        Text("Last seen " + java.text.DateFormat.getDateInstance().format(java.util.Date(h.last)),
+                            style = MaterialTheme.typography.labelSmall)
                     }
+                }
             }
-        }
-        val puzzles = remember { puzzleSummary(loadPuzzles(context).map { difficulty(it) to it }) }
-        if (puzzles.isNotEmpty()) Panel("Puzzle progress") { puzzles.forEach { Text(it) } }
-        Panel("Fresh start") { ResetPanel(context, onMenu) }
-        val openings = shown.filter { it.opening != "Not recognised" }.groupBy { it.opening }.filterValues { it.size >= 2 }
-        if (openings.isNotEmpty()) Panel("Openings") {
-            openings.entries.sortedByDescending { it.value.size }.forEach { (name, list) ->
-                Text("$name: ${list.size} games, ${list.count { it.score == 1.0 }} won, " +
-                    "${list.map { it.accuracy }.average().toInt()}% accuracy")
+            if (tab == 1) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Daily", "Weekly", "Monthly").forEachIndexed { i, name ->
+                        FilterChip(unit == i, { unit = i }, { Text(name) })
+                    }
+                }
+                val list = remember(unit) { periods(games, accuracy, unit) }
+                if (list.isEmpty()) Panel("No games yet") { Text("Finish a game against Tina to start your history.") }
+                if (list.size >= 2) Panel("Latest compared with the one before") {
+                    val change = list[0].score - list[1].score
+                    Text("Result score ${list[1].score}% → ${list[0].score}% (${list[1].games} and ${list[0].games} games)")
+                    Text(if (list[0].games < NEEDED || list[1].games < NEEDED) "Too few games to call this a trend."
+                        else if (change > 0) "Results are up." else if (change < 0) "Results are down." else "Results are level.")
+                }
+                list.take(12).forEach { p ->
+                    Panel((if (unit == 2) "${p.start.month} ${p.start.year}" else if (unit == 1) "Week of ${p.start}" else "${p.start}")) {
+                        Row(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))) {
+                            listOf(p.wins to win, p.draws to drawn, p.losses to loss).filter { it.first > 0 }.forEach {
+                                Box(Modifier.weight(it.first.toFloat()).fillMaxHeight().background(it.second))
+                            }
+                        }
+                        Text("${p.wins} won · ${p.draws} drawn · ${p.losses} lost" +
+                            (p.accuracy?.let { " · $it% accuracy" } ?: ""))
+                    }
+                }
             }
+            if (tab == 2) {
+                if (reviewed.size >= 2) Panel("Accuracy by game") { LineChart(reviewed.takeLast(20).map { it.accuracy.toInt() }) }
+                val labels = reviewed.flatMap { it.labels }
+                if (labels.isNotEmpty()) Panel("Move quality") {
+                    listOf("Brilliant" to Color(0xFF26C6DA), "Great" to Color(0xFF5C9DFF), "Best" to win,
+                        "Excellent" to Color(0xFF8BD17C), "Good" to Color(0xFFB5C99A), "Book" to Color(0xFFC8A27A),
+                        "Inaccuracy" to Color(0xFFFFD54F), "Mistake" to Color(0xFFFF9F43), "Blunder" to loss, "Miss" to Color(0xFFE879F9))
+                        .forEach { (name, tint) ->
+                            val n = labels.count { it == name }
+                            if (n > 0) Meter(name, "$n (${n * 100 / labels.size}%)", n.toFloat() / labels.size, tint)
+                        }
+                }
+                Panel("Tina's report") { report(reviewed).forEach { Text(it) } }
+                val openings = reviewed.filter { it.opening != "Not recognised" }.groupBy { it.opening }.filterValues { it.size >= 2 }
+                if (openings.isNotEmpty()) Panel("Openings") {
+                    openings.entries.sortedByDescending { it.value.size }.forEach { (name, list) ->
+                        val won = list.count { it.score == 1.0 }
+                        Meter(name, "$won of ${list.size} won", won.toFloat() / list.size, win)
+                    }
+                }
+                val puzzles = remember { puzzleSummary(loadPuzzles(context).map { difficulty(it) to it }) }
+                if (puzzles.isNotEmpty()) Panel("Puzzle progress") { puzzles.forEach { Text(it) } }
+                if (reviewed.isEmpty()) Panel("No analysed games") { Text("Review a game to fill in accuracy and move quality.") }
+            }
+            Panel("Fresh start") { ResetPanel(context, onMenu) }
+            Spacer(Modifier.height(12.dp))
         }
     }
 }

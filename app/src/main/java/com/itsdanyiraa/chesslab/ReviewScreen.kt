@@ -62,8 +62,19 @@ fun ReviewScreen(onMenu: () -> Unit) {
         if (games.isEmpty()) Text("No finished games yet. Completed games appear here.")
         games.forEach { g ->
             val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(g.time))
-            OutlinedButton(onClick = { game = g }, Modifier.fillMaxWidth()) {
-                Text("${g.white} vs ${g.black}  ${g.result}\n$date")
+            val side = if (g.white == "You") "1-0" else if (g.black == "You") "0-1" else null
+            val outcome = if (side == null) "Local" else if (g.result == "1/2-1/2") "Draw" else if (g.result == side) "Won" else "Lost"
+            Card(onClick = { game = g }, Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(vertical = 5.dp)) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${g.white} vs ${g.black}", style = MaterialTheme.typography.titleSmall)
+                        Text("$date · ${(g.moves.size + 1) / 2} moves", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("$outcome  ${g.result}", color = when (outcome) {
+                        "Won" -> androidx.compose.ui.graphics.Color(0xFF66D19E)
+                        "Lost" -> androidx.compose.ui.graphics.Color(0xFFFF6B81)
+                        else -> MaterialTheme.colorScheme.primary })
+                }
             }
         }
     }
