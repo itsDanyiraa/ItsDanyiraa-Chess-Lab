@@ -71,6 +71,12 @@ fun App() {
         edit.apply()
         screen = if (ai) "ai" else "local"
     }
+    val appContext = LocalContext.current.applicationContext
+    LaunchedEffect(screen) {
+        if (screen == "menu") kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { autoBackup(appContext) }
+        }
+    }
     BackHandler(screen != "menu") { screen = "menu" }
     Box(Modifier.fillMaxSize().background(
         if (screen == "menu") Brush.verticalGradient(listOf(Night, Color(0xFF150B2B), Night))
@@ -79,7 +85,7 @@ fun App() {
         else if (screen == "puzzles") PuzzleScreen { screen = "menu" }
         else if (screen == "profile") ProfileScreen { screen = "menu" }
         else if (screen == "review") ReviewScreen { screen = "menu" }
-        else if (screen != "menu") GameScreen(screen == "ai") { screen = "menu" }
+        else if (screen != "menu") GameScreen(screen == "ai", { screen = "review" }) { screen = "menu" }
         else {
             val fade = remember { Animatable(0f) }
             LaunchedEffect(Unit) { fade.animateTo(1f, tween(450)) }

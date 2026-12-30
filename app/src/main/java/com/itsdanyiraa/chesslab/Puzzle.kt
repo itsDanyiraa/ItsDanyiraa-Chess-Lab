@@ -16,3 +16,12 @@ fun decodePuzzle(line: String): Puzzle? {
 fun worthLearning(label: String, best: String, played: String, before: Int, after: Int) =
     best.isNotEmpty() && best != played && label in listOf("Mistake", "Blunder", "Miss") &&
         before - after >= 150 && before > -300
+
+/** Forcing moves are easier to spot than quiet ones. */
+fun difficulty(puzzle: Puzzle): String {
+    val board = boardOf(puzzle.moves)
+    val move = board.legalMoves().firstOrNull { it.toString() == puzzle.best } ?: return "Medium"
+    val capture = isCapture(board, move)
+    board.doMove(move)
+    return if (board.isMated() || capture) "Easier" else if (board.isKingAttacked()) "Medium" else "Harder"
+}

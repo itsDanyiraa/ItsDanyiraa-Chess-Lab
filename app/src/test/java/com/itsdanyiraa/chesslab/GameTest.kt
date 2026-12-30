@@ -242,4 +242,20 @@ class EngineTest {
         assertEquals(good, decodeBackup(encodeBackup(good)))
         assertTrue(decodeBackup(encodeBackup(Backup(emptyMap(), mapOf("analysis/../x.txt" to "a")))) == null)
     }
+
+    @Test fun reportNeedsEnoughGames() {
+        val game = GameStat(1.0, 80.0, listOf("Best"), setOf("hanging"), "Open Game", false, null, false)
+        assertTrue(report(listOf(game)).single().contains("Review 2 more"))
+        assertTrue(weaknesses(listOf(game, game)).isEmpty())
+        assertEquals(3, weaknesses(listOf(game, game, game)).single().second)
+    }
+
+    @Test fun autoBackupKeepsTheFullerCopy() {
+        val one = Backup(emptyMap(), mapOf("games.txt" to "a"))
+        val none = Backup(emptyMap(), emptyMap())
+        assertTrue(!safeToReplace(one, none) && safeToReplace(none, one) && safeToReplace(null, none))
+    }
+
+    @Test fun matingPuzzleIsEasier() =
+        assertEquals("Easier", difficulty(Puzzle("f2f3 e7e5 g2g4".split(" "), "d8h4", "a7a6")))
 }

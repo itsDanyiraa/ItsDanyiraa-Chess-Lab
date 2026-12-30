@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
 private fun words(s: String) = s.split(" ").filter { it.isNotEmpty() }
 
 @Composable
-fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
+fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("game", 0) }
     val vibrator = remember { context.getSystemService(Vibrator::class.java) }
@@ -65,7 +65,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
     var resigned by remember { mutableStateOf(prefs.getString("resigned", "")!!) }
     var strength by remember { mutableStateOf(prefs.getInt("strength", 2)) }
     var askResign by remember { mutableStateOf(false) }
-    var showMate by remember { mutableStateOf(false) }
+    var showEnd by remember { mutableStateOf(false) }
     LaunchedEffect(history, redo, resigned, strength) {
         prefs.edit().putString("history", history).putString("redo", redo)
             .putString("resigned", resigned).putInt("strength", strength).apply()
@@ -88,7 +88,8 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
     val aiTurn = ai && legal.isNotEmpty() && (board.sideToMove.name == "WHITE") != white
     var error by remember { mutableStateOf("") }
     var eval by remember { mutableStateOf("") }
-    val inbox = remember { Inbox("You're playing ${if (white) "White" else "Black"}. " + ((if (ai) memory(loadGames(context)) else null) ?: "Good luck!")) }
+    val inbox = remember { Inbox("You're playing ${if (white) "White" else "Black"}. " + ((if (ai) memory(loadGames(context)) else null) ?: "Good luck!") + ((if (ai) weaknesses(studied(context)).firstOrNull() else null)
+        ?.let { " Watch out today: in ${it.second} reviewed games you were ${it.first}." } ?: "")) }
     val tina = remember { Persona() }
     LaunchedEffect(history) { inbox.moved(history.split(" ").count { it.isNotEmpty() }) }
     val sounds = remember { Sounds(context) }
@@ -141,7 +142,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         val next = moves + m.toString()
         val after = boardOf(next)
         when {
-            after.isMated() -> { buzz(0, 300, 100, 300); showMate = true }
+            after.isMated() -> { buzz(0, 300, 100, 300) }
             after.isKingAttacked() -> buzz(0, 120, 60, 120)
             capture -> buzz(0, 40, 50, 40)
             else -> buzz(0, 30)
@@ -446,11 +447,21 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
         }) { Text("Resign") } },
         dismissButton = { TextButton(onClick = { askResign = false }) { Text("Cancel") } })
 
-    if (showMate) AlertDialog(
-        onDismissRequest = { showMate = false },
-        title = { Text("CHECKMATE") },
-        text = { Text(statusOf(board)) },
-        confirmButton = { TextButton(onClick = { showMate = false }) { Text("View board") } })
+    LaunchedEffect(isOver(board) || resigned.isNotEmpty()) {
+        showEnd = false
+        if (moves.isNotEmpty() && (isOver(board) || resigned.isNotEmpty())) {
+            kotlinx.coroutines.delay(900)
+            showEnd = true
+        }
+    }
+    if (showEnd) {
+        val loser = resigned.ifEmpty {
+            if (!board.isMated()) "" else if (board.sideToMove.name == "WHITE") "White" else "Black" }
+        val outcome = if (loser.isEmpty()) "draw" else if (!ai) "mate"
+            else if (loser == (if (white) "White" else "Black")) "lose" else "win"
+        EndGameDialog(ai, outcome, status, moves.size, ratingNote, onReview = { showEnd = false; onReview() },
+            onMenu = { showEnd = false; onMenu() }, onBoard = { showEnd = false })
+    }
 
     if (promotions.isNotEmpty()) AlertDialog(
         onDismissRequest = { clear() },

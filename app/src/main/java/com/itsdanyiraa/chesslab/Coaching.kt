@@ -72,7 +72,12 @@ fun advise(moves: List<String>, ply: Ply, mine: Boolean = true): Advice {
         if (ply.best.isNotEmpty() && ply.best != moves.last()) motifs(past + ply.best).firstOrNull()?.let {
             return say("missed " + it.first, "$best was available: it ${it.second}.").copy(text = "$open $best was available: it ${it.second}.")
         }
-        return say(null, "The engine liked another move more, though I can't pin it on one tactic.")
+        return say(null, pick(n, "Nothing drops at once, but the position gets harder from here.",
+            "This one is subtle: it gives up some control without losing material.",
+            "A quieter slip. Your pieces had a more useful job available.",
+            "No tactic punishes it immediately, yet it hands over some of the initiative.",
+            "It's playable, just less purposeful than it could be.",
+            "Think about which piece was doing the least here."))
     }
     val praise = when (ply.label) {
         "Brilliant" -> "Brilliant! A real sacrifice that holds up."

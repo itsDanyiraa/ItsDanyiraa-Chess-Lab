@@ -45,3 +45,9 @@ fun decodeBackup(text: String): Backup? = runCatching {
     require(files["puzzles.txt"].orEmpty().lines().filter { it.isNotEmpty() }.all { decodePuzzle(it) != null })
     Backup(prefs, files)
 }.getOrNull()
+
+/** An automatic backup never replaces a good one that holds more saved games. */
+fun safeToReplace(old: Backup?, new: Backup): Boolean {
+    fun games(b: Backup) = b.files["games.txt"].orEmpty().lines().count { it.isNotEmpty() }
+    return old == null || games(new) >= games(old)
+}

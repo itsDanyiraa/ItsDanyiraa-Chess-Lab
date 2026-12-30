@@ -12,7 +12,7 @@ private val voice = mapOf(
         Hmm. My hypothesis was that you'd miss that.
         Clean. Annoyingly clean.
         Oh, so we're playing properly today.
-        I'd argue with that move, but I can't.
+        No complaints from me. Annoyingly.
         Someone has been paying attention.
         Right. Time to actually concentrate.
         That changes my calculations."""),

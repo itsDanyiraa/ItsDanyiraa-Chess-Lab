@@ -113,7 +113,7 @@ fun PuzzleScreen(onMenu: () -> Unit) {
             return false
         }
 
-        Text("Puzzle ${at % order.size + 1} of ${order.size}. ${if (white) "White" else "Black"} to move.")
+        Text("Puzzle ${at % order.size + 1} of ${order.size} (${difficulty(puzzle)}). ${if (white) "White" else "Black"} to move.")
         Text("Streak $streak. Solved first try: ${puzzles.count { it.solved > 0 }}")
         BoardFrame(!white, null, false, Modifier.widthIn(max = minOf(448, LocalConfiguration.current.screenHeightDp - 120).coerceAtLeast(200).dp).fillMaxWidth()) {
             ChessBoard(line, !white, picked, legal, checkedKing(board),

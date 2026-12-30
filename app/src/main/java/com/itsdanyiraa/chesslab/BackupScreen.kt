@@ -76,6 +76,15 @@ fun BackupScreen(onMenu: () -> Unit) {
         if (safety.exists()) TextButton(onClick = { pending = decodeBackup(safety.readText()) }) {
             Text("Undo last restore")
         }
+        val auto = autoFile(context)
+        if (auto.exists()) {
+            Text("Automatic backup: " + java.text.DateFormat.getDateTimeInstance()
+                .format(java.util.Date(auto.lastModified())) + ". It is deleted if you uninstall, so export a file too.")
+            OutlinedButton(onClick = {
+                pending = decodeBackup(auto.readText())
+                if (pending == null) message = "The automatic backup is damaged. Nothing changed."
+            }) { Text("Restore automatic backup") }
+        } else Text("No automatic backup yet.")
         Text(message)
     }
     pending?.let { backup ->
@@ -95,4 +104,20 @@ fun BackupScreen(onMenu: () -> Unit) {
             }) { Text("Replace") } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } })
     }
+}
+
+private fun autoFile(context: Context) = java.io.File(context.filesDir, "auto/backup.txt")
+
+/** Writes a checked copy to a temporary file, then swaps it in. */
+fun autoBackup(context: Context) {
+    val data = currentData(context)
+    val text = encodeBackup(data)
+    if (decodeBackup(text) == null) return
+    val file = autoFile(context)
+    val old = if (file.exists()) decodeBackup(file.readText()) else null
+    if (old == data || !safeToReplace(old, data)) return
+    file.parentFile?.mkdirs()
+    val temp = java.io.File(file.path + ".tmp")
+    temp.writeText(text)
+    temp.renameTo(file)
 }
