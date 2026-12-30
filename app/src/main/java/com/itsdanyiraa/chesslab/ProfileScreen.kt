@@ -90,6 +90,16 @@ fun ProfileScreen(onMenu: () -> Unit) {
             Bars(history, history.min(), history.max())
             Text("Last ${history.size} rated games: ${history.min()} to ${history.max()}")
         }
+        Panel("What I remember about you") {
+            val known = remember { habits(games) }
+            if (known.isEmpty()) Text("I need to see a habit in at least three games before I trust it.")
+            known.forEachIndexed { i, h ->
+                Text(sentence(h, i))
+                Text("${h.games} of ${h.total} games, confidence ${h.confidence}, ${h.trend}, last seen " +
+                    java.text.DateFormat.getDateInstance().format(java.util.Date(h.last)),
+                    style = MaterialTheme.typography.labelSmall)
+            }
+        }
         Panel("Tina's report") { report(shown).forEach { Text(it) } }
         if (reviewed.size > 10) OutlinedButton(onClick = { recent = !recent }) {
             Text(if (recent) "Showing last 10 reviewed games" else "Showing all reviewed games")

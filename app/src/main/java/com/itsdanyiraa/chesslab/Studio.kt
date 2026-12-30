@@ -1,5 +1,6 @@
 package com.itsdanyiraa.chesslab
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -130,16 +131,35 @@ fun Studio(game: Record, onBack: () -> Unit) {
         else -> Mood.CALM
     }
 
+    val explained = if (tab == 1) emptyList()
+        else current?.let { steps(line, it.label, it.best, it.reply) }.orEmpty()
+    // Start on the move her words name.
+    var chosen by remember(line, explained.size) {
+        mutableStateOf(explained.indexOfFirst { text.contains(it.san) }.let { if (it < 0) 0 else it })
+    }
+    val step = explained.getOrNull(chosen)
     val boardArea: @Composable (Modifier) -> Unit = { size ->
-        BoardFrame(turned, score, false, size) {
-            ChessBoard(line, turned, picked, legal, checkedKing(board),
+        Column(size) {
+        BoardFrame(turned, score, false, Modifier.fillMaxWidth()) {
+            val shownLine = step?.moves ?: line
+            ChessBoard(shownLine, turned, picked, if (shownLine == line) legal else emptyList(), checkedKing(boardOf(shownLine)),
                 onTap = { sq -> val from = picked
                     if (from != null && legal.any { it.from == from && it.to == sq }) attempt(from, sq)
                     else picked = sq.takeIf { s -> legal.any { it.from == s } } },
                 onDragStart = { sq -> val ok = legal.any { it.from == sq }; if (ok) picked = sq; ok },
                 onDrop = { a, b -> attempt(a, b) }) { cell, _, moving ->
                 if (!moving && tab == 1) ArrowCanvas(ideas.map { it.move }, turned, Modifier.size(cell * 8))
+                if (!moving && step != null) MarkLayer(step.marks, turned, Color(step.colour), Modifier.size(cell * 8))
             }
+        }
+        if (explained.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())) {
+            explained.forEachIndexed { i, s ->
+                TextButton(onClick = { picked = null; chosen = i }) { Text((if (i == chosen) "\u25CF " else "") + s.title) }
+            }
+            TextButton(onClick = { chosen = -1 }) { Text("Position") }
+        }
+        if (step != null && step.moves != line) Text("Showing the position before the move",
+            style = MaterialTheme.typography.labelSmall)
         }
     }
 

@@ -258,4 +258,31 @@ class EngineTest {
 
     @Test fun matingPuzzleIsEasier() =
         assertEquals("Easier", difficulty(Puzzle("f2f3 e7e5 g2g4".split(" "), "d8h4", "a7a6")))
+
+    @Test fun habitsNeedThreeGames() {
+        val game = Record(1L, "You", "Chery Tina", "1-0", "e2e4 e7e5 d1h5 b8c6".split(" "))
+        assertTrue(habits(listOf(game, game)).isEmpty())
+        val found = habits(listOf(game, game, game)).first { it.key == "early queen" }
+        assertEquals(3, found.games)
+        assertEquals("high", found.confidence)
+    }
+
+    @Test fun waryChoiceStaysCloseAndLegal() {
+        val moves = "e2e4".split(" ")
+        val pool = listOf(Line("g8f6", 0), Line("g8h6", -10), Line("a7a6", -200))
+        val pick = wary(pool, moves, "kingside") { it.first() }
+        assertTrue(pick.score >= -30)
+        assertTrue(boardOf(moves).legalMoves().any { it.toString() == pick.move })
+        assertEquals("a7a6", wary(pool.takeLast(1), moves, "kingside").move)
+    }
+
+    @Test fun arrowsBelongToTheirPosition() {
+        val line = "e2e4 e7e5 d1g4 d7d5".split(" ")
+        val shown = steps(line.dropLast(1), "Blunder", "g1f3", "d7d5")
+        assertTrue(shown.any { it.title.startsWith("Loose queen") || it.title.startsWith("Threat") })
+        shown.forEach { step ->
+            val arrow = step.marks.first { it.length == 4 }
+            assertTrue(boardOf(step.moves).legalMoves().any { it.toString().startsWith(arrow) })
+        }
+    }
 }

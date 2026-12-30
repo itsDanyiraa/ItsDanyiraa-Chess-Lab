@@ -88,7 +88,9 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
     val aiTurn = ai && legal.isNotEmpty() && (board.sideToMove.name == "WHITE") != white
     var error by remember { mutableStateOf("") }
     var eval by remember { mutableStateOf("") }
-    val inbox = remember { Inbox("You're playing ${if (white) "White" else "Black"}. " + ((if (ai) memory(loadGames(context)) else null) ?: "Good luck!") + ((if (ai) weaknesses(studied(context)).firstOrNull() else null)
+    val wing = remember { if (ai) attackedWing(habits(loadGames(context))) else null }
+    val inbox = remember { Inbox("You're playing ${if (white) "White" else "Black"}. " + ((if (ai) loadGames(context).let { g -> habits(g).let { h ->
+        if (h.isEmpty()) memory(g) else sentence(h[g.size % h.size], g.size / h.size) } } else null) ?: "Good luck!") + ((if (ai) weaknesses(studied(context)).firstOrNull() else null)
         ?.let { " Watch out today: in ${it.second} reviewed games you were ${it.first}." } ?: "")) }
     val tina = remember { Persona() }
     LaunchedEffect(history) { inbox.moved(history.split(" ").count { it.isNotEmpty() }) }
@@ -169,7 +171,7 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
                 val whiteScore = after.score * if (moves.size % 2 == 0) 1 else -1
                 eval = if (kotlin.math.abs(whiteScore) > 9000) "forced mate" else "%+.2f".format(whiteScore / 100.0)
             }
-            val reply = withContext(Dispatchers.IO) { engine.think(moves, power) }
+            val reply = withContext(Dispatchers.IO) { engine.think(moves, power, wing) }
             kotlinx.coroutines.delay(600L + (0L..600L).random() + minOf(legal.size, 40) * 8L)
             val next = boardOf(moves + reply)
             val yours = if (moves.isEmpty()) 0 else -withContext(Dispatchers.IO) { engine.analyse(moves) }.score
@@ -351,6 +353,10 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
                         Text(mark, color = Color.White, fontSize = glyph * 0.25f)
                     }
                 }
+            }
+            if (ai && !aiTurn) threat(board)?.let { (name, square) ->
+                if (inbox.current?.text?.contains(name) == true)
+                    MarkLayer(listOf(square.name.lowercase()), turned, Color(0xD0E53935), Modifier.size(cell * 8))
             }
             if (tips.isNotEmpty()) ArrowCanvas(tips.map { it.move }, turned, Modifier.size(cell * 8))
             if (queue.isNotEmpty()) MarkLayer(queue, turned, Color(0xB0FF8A3D), Modifier.size(cell * 8))

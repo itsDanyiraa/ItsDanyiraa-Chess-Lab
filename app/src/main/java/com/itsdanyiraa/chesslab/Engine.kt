@@ -59,7 +59,7 @@ class Engine(private val dir: String) {
     }
 
     @Synchronized
-    fun think(moves: List<String>, level: Strength): String {
+    fun think(moves: List<String>, level: Strength, wing: String? = null): String {
         // Check for a forced mate at full strength first, so a winning attack is finished.
         val full = top(moves).first()
         if (full.score > 9000 && 10000 - full.score <= level.reach) return full.move
@@ -70,7 +70,7 @@ class Engine(private val dir: String) {
         val go = if (weak) "depth ${level.depth}" else "movetime ${if (limited) 1000 else 2000}"
         val (best, lines) = search(moves, options, go)
         if (!weak || lines.isEmpty()) return best
-        return pickWeak(moves, lines, level.slack)
+        return pickWeak(moves, lines, level.slack) { wary(it, moves, wing) }
     }
 
     private val cache = HashMap<String, List<Line>>()

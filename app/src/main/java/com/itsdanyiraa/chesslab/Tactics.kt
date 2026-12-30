@@ -10,7 +10,7 @@ private fun value(p: Piece) = if (p.name == "NONE") 0 else
 private fun name(p: Piece) = p.pieceType.name.lowercase()
 
 /** The first two pieces along every line a queen, rook or bishop on `from` looks down. */
-private fun rays(board: Board, from: Square): List<List<Square>> {
+fun rays(board: Board, from: Square): List<List<Square>> {
     val type = board.getPiece(from).pieceType?.name
     val straight = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
     val diagonal = listOf(1 to 1, 1 to -1, -1 to 1, -1 to -1)
