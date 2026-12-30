@@ -124,7 +124,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
                         " Then maybe " + rest.joinToString(" ") { it.take(2) + "-" + it.drop(2) } + "." }
                 else hintFor(words(asked), best))
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { error = "Stockfish failed: ${e.message}" }
+            catch (e: Exception) { error = "I lost my train of thought: the engine stopped (${e.message}). Reopen the game from the menu." }
         }
     }
 
@@ -175,7 +175,7 @@ fun GameScreen(ai: Boolean, onMenu: () -> Unit) {
             play(legal.first { it.toString() == reply })
             tina.herMove(moves + reply, yours)?.let { inbox.post(it.first, it.second) }
         } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { error = "Stockfish failed: ${e.message}" }
+        catch (e: Exception) { error = "I lost my train of thought: the engine stopped (${e.message}). Reopen the game from the menu." }
     }
     var mood by remember { mutableStateOf(Mood.CALM) }
     val herScore = remember { intArrayOf(0) }

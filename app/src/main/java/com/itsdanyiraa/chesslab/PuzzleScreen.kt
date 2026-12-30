@@ -75,11 +75,11 @@ fun PuzzleScreen(onMenu: () -> Unit) {
                 sounds.play(soundFor(puzzle.moves + move))
                 answer = move
                 if (!missed) streak++
-                message = "Correct! " + idea(puzzle.moves, move)
+                message = say("puzzleRight") + " " + idea(puzzle.moves, move)
             } else {
                 streak = 0
                 missed = true
-                message = "Not this one. Look for checks, captures and threats, then try again."
+                message = say("puzzleWrong")
             }
         }
         fun attempt(move: String) {
@@ -87,7 +87,7 @@ fun PuzzleScreen(onMenu: () -> Unit) {
             promotions = emptyList()
             if (move == puzzle.best) { finish(move, true); return }
             checking = true
-            message = "Stockfish is checking your move\u2026"
+            message = say("puzzleThink")
             scope.launch {
                 try {
                     // Another move counts if it is nearly as strong as the engine's choice.
@@ -102,7 +102,7 @@ fun PuzzleScreen(onMenu: () -> Unit) {
                     }
                     finish(move, correct)
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (e: Exception) { message = "Stockfish could not check that move." }
+                catch (e: Exception) { message = say("puzzleStuck") }
                 checking = false
             }
         }
@@ -123,6 +123,12 @@ fun PuzzleScreen(onMenu: () -> Unit) {
                 onDragStart = { sq -> val ok = legal.any { it.from == sq }; if (ok) picked = sq; ok },
                 onDrop = { a, b -> drop(a, b) })
         }
+        Portrait(96, when {
+            checking -> "Focused"
+            answer != null -> if (missed) "Calm" else "Happy"
+            missed -> "Cautious"
+            else -> "Calm"
+        })
         Text(message, Modifier.padding(8.dp))
         Row {
             TextButton(enabled = answer == null && !checking, onClick = { message = hintFor(puzzle.moves, puzzle.best); missed = true; streak = 0 }) { Text("Hint") }

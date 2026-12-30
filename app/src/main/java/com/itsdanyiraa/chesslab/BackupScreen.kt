@@ -18,12 +18,18 @@ private fun currentData(context: Context) = Backup(
     listOf("game", "sound").associateWith { store ->
         context.getSharedPreferences(store, 0).all.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
     },
-    names.map { java.io.File(context.filesDir, it) }.filter { it.exists() }.associate { it.name to it.readText() })
+    names.map { java.io.File(context.filesDir, it) }.filter { it.exists() }.associate { it.name to it.readText() } +
+        java.io.File(context.filesDir, "analysis").listFiles().orEmpty()
+            .filter { it.name.matches(Regex("\\d+\\.txt")) }
+            .associate { "analysis/${it.name}" to it.readText() })
 
 private fun restore(context: Context, backup: Backup) {
     names.forEach { name ->
         val file = java.io.File(context.filesDir, name)
         backup.files[name]?.let { file.writeText(it) } ?: file.delete()
+    }
+    backup.files.filterKeys { it.startsWith("analysis/") }.forEach { (name, text) ->
+        java.io.File(context.filesDir, name).apply { parentFile?.mkdirs() }.writeText(text)
     }
     listOf("game", "sound").forEach { store ->
         val edit = context.getSharedPreferences(store, 0).edit().clear()

@@ -229,4 +229,17 @@ class EngineTest {
             assertEquals(piece, board.getPiece(com.github.bhlangonijr.chesslib.Square.valueOf(at)).name)
         }
     }
+
+    @Test fun puzzleLinesVaryAndNeverNameTheEngine() {
+        listOf("puzzleThink", "puzzleRight", "puzzleWrong", "puzzleStuck").forEach { key ->
+            val first = say(key)
+            assertTrue(first != say(key) && !first.contains("Stockfish"))
+        }
+    }
+
+    @Test fun backupCarriesAnalysisAndRejectsOtherPaths() {
+        val good = Backup(emptyMap(), mapOf("analysis/123.txt" to "e2e4"))
+        assertEquals(good, decodeBackup(encodeBackup(good)))
+        assertTrue(decodeBackup(encodeBackup(Backup(emptyMap(), mapOf("analysis/../x.txt" to "a")))) == null)
+    }
 }

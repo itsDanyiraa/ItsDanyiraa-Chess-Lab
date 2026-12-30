@@ -31,7 +31,7 @@ fun decodeBackup(text: String): Backup? = runCatching {
     body.lines().drop(1).filter { it.isNotEmpty() }.forEach { row ->
         val p = row.split("|")
         if (p[0] == "F") {
-            require(p[1] == "games.txt" || p[1] == "puzzles.txt")
+            require(p[1] == "games.txt" || p[1] == "puzzles.txt" || p[1].matches(Regex("analysis/\\d+\\.txt")))
             files[p[1]] = unpack(p[2])
         } else {
             require(p[0] == "P" && (p[1] == "game" || p[1] == "sound"))

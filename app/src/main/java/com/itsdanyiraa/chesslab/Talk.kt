@@ -34,6 +34,16 @@ fun threat(board: Board): Pair<String, Square>? {
 }
 
 private val lines = mapOf(
+    "puzzleThink" to listOf("Let me check that move for you.", "Hmm, let's see if that's the right one.",
+        "Interesting move! Let's analyse it.", "I'm checking the position. Give me a moment!",
+        "Hold that thought while I test it.", "Let me follow that idea through."),
+    "puzzleRight" to listOf("Correct!", "That's the one.", "Nicely found.", "Yes, that works.",
+        "Good eye. You solved it.", "Better than the game move. Well done.", "Exactly what the position needed."),
+    "puzzleWrong" to listOf("Not this one. Look at checks, then captures.", "Close, but there's something stronger.",
+        "That lets a chance slip. Try again.", "Not quite. What is left unprotected?",
+        "Pause and count attackers and defenders.", "No rush. Have another look."),
+    "puzzleStuck" to listOf("I couldn't check that move, so I won't guess. Try it again.",
+        "Something went wrong while I was checking. Give it another try."),
     "brilliant" to listOf("Wow! A real sacrifice, and it works!", "Brilliant! I did not expect you to give that up.", "What a move! That takes courage."),
     "great" to listOf("Great find! That was the one move that really worked.", "Excellent judgement, the alternatives were much weaker.", "Great move! You saw the key idea."),
     "book" to listOf("A well-known opening move.", "Straight from opening theory.", "You know your openings!"),

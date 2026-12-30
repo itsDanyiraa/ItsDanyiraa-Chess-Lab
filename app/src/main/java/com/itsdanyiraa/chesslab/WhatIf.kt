@@ -96,7 +96,7 @@ fun WhatIf(game: Record, start: Int, engine: Engine, onExit: () -> Unit) {
         TextButton(enabled = tried.isNotEmpty(), onClick = { tried = emptyList() }) { Text("Clear variation") }
     }
     if (promotions.isNotEmpty()) PromotionDialog(promotions, { go(it.toString()) }) { promotions = emptyList() }
-    if (failed) Text("Stockfish could not analyse this position.")
+    if (failed) Text("I couldn't analyse this position.")
     else if (now == null) LinearProgressIndicator()
     else {
         val candidates = now.here.filter { it.move.isNotEmpty() }
