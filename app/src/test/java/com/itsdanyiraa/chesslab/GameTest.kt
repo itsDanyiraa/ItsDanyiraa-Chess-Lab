@@ -57,7 +57,7 @@ class EngineTest {
 
     @Test fun threatOnYourTurn() = assertEquals("pawn", threat(boardOf("e2e4 d7d5".split(" ")))?.first)
 
-    @Test fun missedWin() = assertEquals("Miss", classify(false, 500, 20))
+    @Test fun missedWin() = assertEquals("Missed Win", classify(false, 500, 20))
 
     @Test fun ideaNamesTheMate() = assertEquals("It's checkmate!", idea("f2f3 e7e5 g2g4".split(" "), "d8h4"))
 

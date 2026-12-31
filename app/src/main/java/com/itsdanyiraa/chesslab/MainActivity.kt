@@ -484,7 +484,7 @@ private fun badgeOf(label: String) = when (label) {
     "Brilliant" -> "!!" to Color(0xFF00A6A6)
     "Great" -> "!" to Color(0xFF2F6FED)
     "Book" -> "B" to Color(0xFF8D6E63)
-    "Miss" -> "\u00D7" to Color(0xFF8E24AA)
+    "Missed Win" -> "\u00D7" to Color(0xFF8E24AA)
     "Inaccuracy" -> "?!" to Color(0xFFB8860B)
     "Mistake" -> "?" to Color(0xFFE06C1F)
     else -> "??" to Color(0xFFD32F2F)

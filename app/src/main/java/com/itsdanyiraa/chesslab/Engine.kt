@@ -69,6 +69,12 @@ class Engine(private val dir: String) {
             "UCI_Elo" to level.elo.coerceIn(1320, 3190))
         val go = if (weak) "depth ${level.depth}" else "movetime ${if (limited) 1000 else 2000}"
         val (best, lines) = search(moves, options, go)
+        // Above 1320: swap only between the chosen move and candidates the full search rates about the same.
+        if (!weak && limited && wing != null) {
+            val candidates = top(moves)
+            val chosen = candidates.firstOrNull { it.move == best } ?: return best
+            return wary(candidates, moves, wing) { chosen }.move
+        }
         if (!weak || lines.isEmpty()) return best
         return pickWeak(moves, lines, level.slack) { wary(it, moves, wing) }
     }

@@ -23,6 +23,7 @@ private fun traits(game: Record): Set<String>? {
     var king = 0
     var queen = 0
     var checks = 0
+    var offers = 0
     val board = com.github.bhlangonijr.chesslib.Board()
     for ((i, move) in game.moves.withIndex()) {
         // A damaged record stops here rather than crashing.
@@ -38,10 +39,18 @@ private fun traits(game: Record): Set<String>? {
         if (piece.endsWith("KING") && move[0] == 'e' && move[2] == 'g') found.add("castles short")
         if (piece.endsWith("KING") && move[0] == 'e' && move[2] == 'c') found.add("castles long")
         if (board.isKingAttacked()) checks++
+        val line = game.moves.take(i + 1)
+        val to = legal.to
+        // Offered material: the opponent can win the moved piece for a net gain.
+        if (i >= 10 && see(board, to) >= 2) offers++
+        runCatching { motifs(line) }.getOrNull()?.forEach { found.add("tactic:" + it.first) }
+        val heavy = Square.entries.count { it.name != "NONE" && board.getPiece(it).pieceType?.name in listOf("QUEEN", "ROOK", "BISHOP", "KNIGHT") }
+        if (heavy <= 4 && piece.endsWith("KING") && forward in 2..5) found.add("active king")
     }
     if (king >= 3 && king >= 2 * queen) found.add("kingside")
     if (queen >= 3 && queen >= 2 * king) found.add("queenside")
     if (checks >= 4) found.add("many checks")
+    if (offers >= 2) found.add("offers material")
     val name = opening(game.moves)
     if (name != "Not recognised") found.add("opening:$name")
     cache[game] = found
@@ -72,6 +81,11 @@ fun sentence(habit: Habit, turn: Int): String {
         habit.key == "castles short" -> listOf("You usually castle short.", "I expect your king on the short side.")
         habit.key == "castles long" -> listOf("You like castling long. Bold.", "Long castling is becoming your thing.")
         habit.key == "many checks" -> listOf("You enjoy giving checks. My king remembers.", "You check often. I'll keep my king covered.")
+        habit.key == "offers material" -> listOf("You're willing to leave material on offer. I'll check before taking it.")
+        habit.key == "active king" -> listOf("Your king steps up in endgames. I'm ready for that.")
+        habit.key.startsWith("tactic:") -> habit.key.removePrefix("tactic:").let {
+            val name = if (it == "discovered") "discovered attack" else it
+            listOf("You often find a $name. I'm watching for it.", "The $name is one of your weapons. Noted.") }
         else -> habit.key.removePrefix("opening:").let { listOf("You've played the $it several times. I know its shape now.",
             "The $it is familiar ground between us.") }
     }

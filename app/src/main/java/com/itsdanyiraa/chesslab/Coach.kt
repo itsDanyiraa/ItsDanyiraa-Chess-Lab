@@ -2,7 +2,7 @@ package com.itsdanyiraa.chesslab
 
 /** Both scores are from the player's point of view. */
 fun classify(playedBest: Boolean, before: Int, after: Int): String {
-    if (!playedBest && before >= 300 && after in -100..100) return "Miss"
+    if (!playedBest && before >= 300 && after in -100..150) return "Missed Win"
     val loss = before.coerceIn(-1000, 1000) - after.coerceIn(-1000, 1000)
     return when {
         playedBest -> "Best"

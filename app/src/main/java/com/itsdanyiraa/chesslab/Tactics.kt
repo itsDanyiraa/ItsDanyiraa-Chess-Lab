@@ -58,7 +58,7 @@ fun motifs(moves: List<String>): List<Pair<String, String>> {
     sliderHits(board, mine).filter { (from, target) ->
         from != to && (from to target) !in old && enemy(target) && value(board.getPiece(target)) > value(board.getPiece(from))
     }.forEach { (from, target) ->
-        found.add("discovered" to "uncovers an attack by the ${name(board.getPiece(from))} on the ${name(board.getPiece(target))}")
+        found.add("discovered" to "uncovers an attack by the ${name(board.getPiece(from))} on the ${name(board.getPiece(target))} (${from.name.lowercase()} to ${target.name.lowercase()})")
     }
     return found
 }
@@ -108,3 +108,8 @@ fun rate(moves: List<String>, lines: List<Line>, after: Int): String {
     if (base == "Best" && other != null && best.score - other >= 150 && after > -150 && !recapture) return "Great"
     return base
 }
+
+/** The revealed attack made by the last move, as an arrow such as "b2h8". */
+fun discoveredArrow(moves: List<String>): String? = if (moves.isEmpty()) null else
+    motifs(moves).firstOrNull { it.first == "discovered" }?.second
+        ?.let { Regex("\\(([a-h][1-8]) to ([a-h][1-8])\\)").find(it) }?.let { it.groupValues[1] + it.groupValues[2] }

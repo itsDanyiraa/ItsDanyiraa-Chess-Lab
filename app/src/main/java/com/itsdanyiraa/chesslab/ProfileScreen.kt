@@ -193,7 +193,7 @@ fun ProfileScreen(onMenu: () -> Unit) {
                 if (labels.isNotEmpty()) Panel("Move quality") {
                     listOf("Brilliant" to Color(0xFF26C6DA), "Great" to Color(0xFF5C9DFF), "Best" to win,
                         "Excellent" to Color(0xFF8BD17C), "Good" to Color(0xFFB5C99A), "Book" to Color(0xFFC8A27A),
-                        "Inaccuracy" to Color(0xFFFFD54F), "Mistake" to Color(0xFFFF9F43), "Blunder" to loss, "Miss" to Color(0xFFE879F9))
+                        "Inaccuracy" to Color(0xFFFFD54F), "Mistake" to Color(0xFFFF9F43), "Blunder" to loss, "Missed Win" to Color(0xFFE879F9))
                         .forEach { (name, tint) ->
                             val n = labels.count { it == name }
                             if (n > 0) Meter(name, "$n (${n * 100 / labels.size}%)", n.toFloat() / labels.size, tint)

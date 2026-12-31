@@ -100,7 +100,7 @@ fun coach(moves: List<String>, label: String, before: Int, after: Int, reply: St
     if (before > 9000) return say("missmate")
     if (reply.isNotEmpty()) motifs(moves + reply).firstOrNull()?.let { return say(it.first) }
     val loss = hanging(boardOf(moves))
-    return say(loss?.first ?: if (label == "Miss") "miss" else "weak")
+    return say(loss?.first ?: if (label == "Missed Win") "miss" else "weak")
 }
 
 private val openings = listOf("e2e4 e7e5 g1f3 b8c6 f1b5" to "Ruy Lopez", "e2e4 e7e5 g1f3 b8c6 f1c4" to "Italian Game",
@@ -117,7 +117,7 @@ fun explainPlayed(moves: List<String>, label: String, best: String, reply: Strin
     val past = moves.dropLast(1)
     val text = StringBuilder(idea(past, moves.last()))
     val board = boardOf(moves)
-    if (label in listOf("Inaccuracy", "Mistake", "Blunder", "Miss")) {
+    if (label in listOf("Inaccuracy", "Mistake", "Blunder", "Missed Win")) {
         if (after < -9000) text.append(" It allows a forced checkmate.")
         else hanging(board)?.let { text.append(" It leaves the ${it.first} on ${it.second.name.lowercase()} able to be won.") }
         if (best.isNotEmpty()) text.append("\nStronger: ${sanOf(past + best).last()}. ${idea(past, best)}")

@@ -126,7 +126,7 @@ fun Studio(game: Record, onBack: () -> Unit) {
         null -> Mood.FOCUSED
         "Brilliant", "Great" -> Mood.SURPRISED
         "Blunder" -> Mood.DISAPPOINTED
-        "Mistake", "Miss" -> Mood.CAUTIOUS
+        "Mistake", "Missed Win" -> Mood.CAUTIOUS
         "Best" -> Mood.HAPPY
         else -> Mood.CALM
     }
@@ -148,7 +148,9 @@ fun Studio(game: Record, onBack: () -> Unit) {
                     else picked = sq.takeIf { s -> legal.any { it.from == s } } },
                 onDragStart = { sq -> val ok = legal.any { it.from == sq }; if (ok) picked = sq; ok },
                 onDrop = { a, b -> attempt(a, b) }) { cell, _, moving ->
-                if (!moving && tab == 1) ArrowCanvas(ideas.map { it.move }, turned, Modifier.size(cell * 8))
+                val reveal = discoveredArrow(line)
+                val arrows = (if (tab == 1) ideas.map { it.move } else emptyList()) + listOfNotNull(reveal)
+                if (!moving && arrows.isNotEmpty()) ArrowCanvas(arrows, turned, Modifier.size(cell * 8))
                 if (!moving && step != null) MarkLayer(step.marks, turned, Color(step.colour), Modifier.size(cell * 8))
             }
         }
@@ -250,7 +252,7 @@ private fun Summary(game: Record, plies: List<Ply>, side: Int, category: String,
     Text("${score.toInt()}% accuracy", style = MaterialTheme.typography.headlineMedium)
     LinearProgressIndicator({ (score / 100).toFloat() }, Modifier.fillMaxWidth().height(8.dp))
     Text("Result ${game.result} · ${own.size} moves · average loss ${loss.toInt()} cp · ${opening(game.moves)}")
-    listOf("Brilliant", "Great", "Book", "Best", "Excellent", "Good", "Inaccuracy", "Mistake", "Blunder", "Miss").chunked(3).forEach { row ->
+    listOf("Brilliant", "Great", "Book", "Best", "Excellent", "Good", "Inaccuracy", "Mistake", "Blunder", "Missed Win").chunked(3).forEach { row ->
         Row { row.forEach { label ->
             val count = own.count { plies[it].label == label }
             FilterChip(category == label, { onCategory(label) }, { Text("$label $count") },

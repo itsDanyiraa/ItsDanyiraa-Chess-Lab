@@ -10,7 +10,7 @@ data class Ply(val label: String, val best: String, val before: Int, val after: 
 /** theme is null unless a concrete reason was verified on the board. */
 data class Advice(val theme: String?, val text: String)
 
-val badLabels = listOf("Inaccuracy", "Mistake", "Blunder", "Miss")
+val badLabels = listOf("Inaccuracy", "Mistake", "Blunder", "Missed Win")
 
 private fun material(b: Board, white: Boolean) = Square.entries.filter { it.name != "NONE" }.sumOf {
     val p = b.getPiece(it)
@@ -105,7 +105,7 @@ fun insight(moves: List<String>, plies: List<Ply>, colour: Int): String {
     val themes = own.filter { plies[it].label in badLabels }
         .mapNotNull { advise(moves.take(it + 1), plies[it]).theme }.groupingBy { it }.eachCount()
     val again = themes.filterValues { it >= 2 }.maxByOrNull { it.value }
-    val missed = own.count { plies[it].label == "Miss" }
+    val missed = own.count { plies[it].label == "Missed Win" }
     val main = again?.key ?: themes.maxByOrNull { it.value }?.key
     return "Done well: $good of ${own.size} moves were excellent or better.\n" +
         (if (again != null) "Recurring: ${again.key} problems, ${again.value} times.\n" else "No single mistake repeated.\n") +
@@ -119,7 +119,7 @@ fun moments(plies: List<Ply>, colour: Int): List<Pair<String, Int>> {
     fun drop(i: Int) = winChance(plies[i].before) - winChance(plies[i].after)
     return listOfNotNull(
         own.filter { plies[it].label in listOf("Blunder", "Mistake") }.maxByOrNull { drop(it) }?.let { "Biggest mistake" to it },
-        own.filter { plies[it].label == "Miss" || (plies[it].label in badLabels && plies[it].before >= 150) }
+        own.filter { plies[it].label == "Missed Win" || (plies[it].label in badLabels && plies[it].before >= 150) }
             .maxByOrNull { drop(it) }?.let { "Missed opportunity" to it },
         plies.indices.filter { (winChance(plies[it].before) - 50) * (winChance(plies[it].after) - 50) < 0 }
             .maxByOrNull { kotlin.math.abs(drop(it)) }?.let { "Turning point" to it },
@@ -138,6 +138,6 @@ fun decodeAnalysis(moves: List<String>, text: String): List<Ply>? = runCatching 
     rows.drop(1).map { row ->
         val p = row.split("|")
         fun words(s: String) = s.split(" ").filter { it.isNotEmpty() }
-        Ply(p[0], p[1], p[2].toInt(), p[3].toInt(), words(p[4]), p[5], words(p[6]))
+        Ply(if (p[0] == "Miss") "Missed Win" else p[0], p[1], p[2].toInt(), p[3].toInt(), words(p[4]), p[5], words(p[6]))
     }
 }.getOrNull()

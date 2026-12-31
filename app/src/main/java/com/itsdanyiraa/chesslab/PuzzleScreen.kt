@@ -39,7 +39,7 @@ fun PuzzleScreen(onMenu: () -> Unit) {
     DisposableEffect(Unit) { onDispose { engine.close(); sounds.release() } }
     var puzzles by remember { mutableStateOf(loadPuzzles(context)) }
     // Unsolved and least practised first.
-    val order = remember { puzzles.indices.sortedWith(compareBy({ puzzles[it].solved > 0 }, { puzzles[it].tries })) }
+    val order = remember { recommend(puzzles) }
     var at by remember { mutableStateOf(0) }
     var streak by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -113,7 +113,7 @@ fun PuzzleScreen(onMenu: () -> Unit) {
             return false
         }
 
-        Text("Puzzle ${at % order.size + 1} of ${order.size} (${difficulty(puzzle)}). ${if (white) "White" else "Black"} to move.")
+        Text("Puzzle ${at % order.size + 1} of ${order.size} (${difficulty(puzzle)}, ${theme(puzzle)}). ${if (white) "White" else "Black"} to move.")
         Text("Streak $streak. Solved first try: ${puzzles.count { it.solved > 0 }}")
         BoardFrame(!white, null, false, Modifier.widthIn(max = minOf(448, LocalConfiguration.current.screenHeightDp - 120).coerceAtLeast(200).dp).fillMaxWidth()) {
             ChessBoard(line, !white, picked, legal, checkedKing(board),

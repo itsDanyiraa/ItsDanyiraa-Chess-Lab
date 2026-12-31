@@ -137,7 +137,7 @@ class Persona {
         val fine = label in listOf("Brilliant", "Great", "Best", "Excellent", "Good", "Book")
         good = if (fine) good + 1 else 0
         if (score >= 300) wasBehind = true
-        if (label == "Miss") return listOfNotNull(say("missed", ply, 0), teach()).joinToString(" ") to true
+        if (label == "Missed Win") return listOfNotNull(say("missed", ply, 0), teach()).joinToString(" ") to true
         if (label == "Blunder" || label == "Mistake" || label == "Inaccuracy")
             return listOfNotNull(say("mistake", ply, 4, 0.7), teach()).joinToString(" ") to (label != "Inaccuracy")
         val text = (if (threat(board)?.first == "queen") say("myQueen", ply) else null)
