@@ -82,19 +82,19 @@ fun tinaExplains(past: List<String>, uci: String, lines: List<Line>, label: Stri
         val answer = reply?.move?.takeIf { r -> now.legalMoves().any { it.toString() == r } }
         if (answer != null && boardOf(next + answer).isMated)
             return said("That was a serious mistake: ${sanOf(next + answer).last()} now mates me." +
-                voice.lesson("king", ply, "Look at every check before you move."))
+                voice.lesson("king", ply, "Every check deserves a look first."))
         hanging(now)?.let { (what, square) ->
             return said(voice.pick("slip", "That was a slip: my $what on ${at(square)} can be won.",
-                "I got that wrong. You can win my $what on ${at(square)} now.") +
-                voice.lesson("loose", ply, "Before moving, check what you are leaving unprotected."))
+                "I got that wrong. Stockfish can win my $what on ${at(square)} now.") +
+                voice.lesson("loose", ply, "Leaving a piece loose is the thing to avoid."))
         }
         if (answer != null) motifs(next + answer).firstOrNull()?.let {
             val san = sanOf(next + answer).last()
-            return said("That was inaccurate. Look for $san: it ${it.second}.")
+            return said("That was inaccurate. Stockfish has $san, which ${it.second}.")
         }
         val best = lines.firstOrNull()?.move
         if (best != null && best != uci) why(past, best).firstOrNull()?.let {
-            return said("I had better: ${sanOf(past + best).last()}, which $it.")
+            return said("I had better: ${sanOf(past + best).last()}, which ${it.replace("your ", "my ")}.")
         }
         return said(voice.pick("vague", "That wasn't accurate. Nothing drops at once, but the engine likes my position less.",
             "Not my best. It costs no material right away, but I've given up some ground."))
@@ -104,7 +104,7 @@ fun tinaExplains(past: List<String>, uci: String, lines: List<Line>, label: Stri
     val loose = hanging(now)
     if (label == "Brilliant" && loose != null)
         return said("I'm knowingly leaving my ${loose.first} on ${at(loose.second)} to be taken. The engine says it holds up." +
-            voice.lesson("sacrifice", ply, "Before accepting a gift, ask what it opens up."))
+            voice.lesson("sacrifice", ply, "A gift like this usually opens something up."))
 
     val check = now.isKingAttacked
     val start = if (check) "Check. " else ""
@@ -119,14 +119,14 @@ fun tinaExplains(past: List<String>, uci: String, lines: List<Line>, label: Stri
         val elsewhere = loose != null && loose.second != move.to
         if (recapture) return if (!check && ply - voice.spokeAt < 4) null
             else said(start + voice.pick("back", "I'm taking back on $to.", "And I recapture on $to."))
-        if (!elsewhere && exposed == 0) return said(start + voice.pick("win", "I'm winning your $what on $to: taking back doesn't pay for you.",
+        if (!elsewhere && exposed == 0) return said(start + voice.pick("win", "I'm winning Stockfish's $what on $to: taking back doesn't pay for Stockfish.",
             "That $what on $to was not defended well enough, so I take it.") +
-            voice.lesson("count", ply, "Count attackers and defenders before leaving a piece there.",
-                "Ask what happens if every piece that can capture does."))
-        if (!elsewhere && gain == exposed) return said(start + "I'm offering a trade on $to, my $name for your $what." +
-            if (after >= 150) voice.lesson("trade", ply, "When you're ahead, trades usually make the win simpler.") else "")
-        if (!elsewhere && gain > exposed) return said(start + "I'm giving my $name for your $what on $to, which favours me on material.")
-        return said(start + "I'm taking the $what on $to, though you have something to take in return.")
+            voice.lesson("count", ply, "Counting attackers and defenders settles these.",
+                "It pays to picture every capture on that square."))
+        if (!elsewhere && gain == exposed) return said(start + "I'm offering a trade on $to, my $name for Stockfish's $what." +
+            if (after >= 150) voice.lesson("trade", ply, "A side that's ahead usually wins more easily after trades.") else "")
+        if (!elsewhere && gain > exposed) return said(start + "I'm giving my $name for Stockfish's $what on $to, which favours me on material.")
+        return said(start + "I'm taking the $what on $to, though Stockfish has something to take in return.")
     }
 
     val tactic = motifs(next).firstOrNull { it.first == "discovered" || exposed == 0 }
@@ -135,34 +135,34 @@ fun tinaExplains(past: List<String>, uci: String, lines: List<Line>, label: Stri
             val arrow = Regex("\\(([a-h][1-8]) to ([a-h][1-8])\\)").find(tactic.second)!!.groupValues
             val back = now.getPiece(Square.valueOf(arrow[1].uppercase()))
             val hit = now.getPiece(Square.valueOf(arrow[2].uppercase()))
-            return said(start + "Moving my $name opens a line: my ${kind(back)} on ${arrow[1]} now attacks your ${kind(hit)} on ${arrow[2]}." +
+            return said(start + "Moving my $name opens a line: my ${kind(back)} on ${arrow[1]} now attacks Stockfish's ${kind(hit)} on ${arrow[2]}." +
                 voice.lesson("discovered", ply, "When a piece steps aside, look at what stood behind it."))
         }
-        val text = "${start}My $name on $to ${tactic.second.replace("the ", "your ")}."
-            .replace("your pawn and your pawn", "two of your pawns")
+        val text = "${start}My $name on $to ${tactic.second.replace("the ", "Stockfish's ")}."
+            .replace("Stockfish's pawn and Stockfish's pawn", "two of Stockfish's pawns")
         return said(text + when (tactic.first) {
-            "fork" -> voice.lesson("fork", ply, "Two targets, one move: you can't always save both.",
-                "Watch for squares that hit two of your pieces at once.")
+            "fork" -> voice.lesson("fork", ply, "Two targets, one move: both can't always be saved.",
+                "Watch for squares that hit two pieces at once.")
             "pin" -> voice.lesson("pin", ply, "A pinned piece is a poor defender, so see what it was guarding.",
                 "Before moving the pinned piece, check what is behind it.")
             else -> voice.lesson("skewer", ply, "If the front piece moves, look at what it leaves behind.")
         })
     }
-    if (check) return said(voice.pick("check", "Check. Let's see how you answer with your king in the line of fire.",
-        "Check from my $name. You have to deal with that first."))
+    if (check) return said(voice.pick("check", "Check. Let's see how Stockfish gets its king out of that.",
+        "Check from my $name. Stockfish has to deal with that first."))
 
     val castles = piece.pieceType.name == "KING" && kotlin.math.abs(move.from.ordinal % 8 - move.to.ordinal % 8) == 2
     if (castles) return said("I castle, moving my king off the centre and bringing a rook towards it." +
         voice.lesson("castle", ply, "An uncastled king is easier to attack once the centre opens."))
-    if (before.isKingAttacked) return if (ply - voice.spokeAt < 4) null else said(voice.pick("escape", "That gets me out of check.", "I deal with your check first."))
+    if (before.isKingAttacked) return if (ply - voice.spokeAt < 4) null else said(voice.pick("escape", "That gets me out of check.", "I deal with Stockfish's check first."))
 
     val danger = threat(before)
     if (danger != null && danger.second == move.from && exposed == 0 && loose == null)
         return said(voice.pick("move away", "My $name was in danger, so it goes to $to, where taking it doesn't pay.",
-            "You were about to win my $name. On $to it is safe."))
+            "Stockfish was about to win my $name. On $to it is safe."))
     if (danger != null && danger.second != move.from && loose == null) {
         val square = danger.second
-        val help = if (attacks(now, move.to, square, me)) "I'm backing up my ${danger.first} on ${at(square)}, which you could have won."
+        val help = if (attacks(now, move.to, square, me)) "I'm backing up my ${danger.first} on ${at(square)}, which Stockfish could have won."
             else "That takes care of the threat to my ${danger.first} on ${at(square)}."
         return said(help + voice.lesson("defend", ply, "An attacked piece can move, be defended, or have the line blocked."))
     }
@@ -170,20 +170,20 @@ fun tinaExplains(past: List<String>, uci: String, lines: List<Line>, label: Stri
     // Something new that she can win next turn, attacked by the piece that just moved.
     val aim = threat(now)
     if (aim != null && exposed == 0 && aim.second != hanging(before)?.second && attacks(now, move.to, aim.second, me))
-        return said(voice.pick("threat", "My $name on $to now threatens your ${aim.first} on ${at(aim.second)}.",
-            "I'm eyeing your ${aim.first} on ${at(aim.second)} from $to. Move it or defend it.") +
-            voice.lesson("threat", ply, "After each of my moves, ask what I could capture next."))
+        return said(voice.pick("threat", "My $name on $to now threatens Stockfish's ${aim.first} on ${at(aim.second)}.",
+            "I'm eyeing Stockfish's ${aim.first} on ${at(aim.second)} from $to. It needs an answer.") +
+            voice.lesson("threat", ply, "The next capture is always the thing to look for."))
 
     if (exposed > 0) return null
     val pawn = piece.pieceType.name == "PAWN"
     val relative = if (me == Side.WHITE) move.to.ordinal / 8 else 7 - move.to.ordinal / 8
     if (pawn && relative >= 3 && passed(now, move.to, me))
-        return said("My pawn on $to is passed: none of your pawns can stop it on the way." +
+        return said("My pawn on $to is passed: none of Stockfish's pawns can stop it on the way." +
             voice.lesson("passed", ply, "Put a piece in front of a passed pawn early."))
     val enemyPawns = squares().filter { now.getPiece(it).name == "${them.name}_PAWN" && attacks(now, move.to, it, me) }
     if (pawn && enemyPawns.isNotEmpty())
-        return said("I'm challenging your pawn on ${at(enemyPawns.first())} with my pawn." +
-            voice.lesson("break", ply, "Pawn exchanges open lines, so check whose pieces are ready for them."))
+        return said("I'm challenging Stockfish's pawn on ${at(enemyPawns.first())} with my pawn." +
+            voice.lesson("break", ply, "Pawn exchanges open lines, so the better placed pieces gain from them."))
 
     // Routine moves: a short note, and not one after another.
     if (ply - voice.spokeAt < 4) return null
@@ -195,15 +195,15 @@ fun tinaExplains(past: List<String>, uci: String, lines: List<Line>, label: Stri
     val isolated = enemyPawns.firstOrNull { s ->
         listOf(s.ordinal % 8 - 1, s.ordinal % 8 + 1).filter { it in 0..7 }.all { pawnsOnFile(now, it, them) == 0 }
     }
-    if (isolated != null) return said("I'm putting pressure on your pawn on ${at(isolated)}, which has no neighbouring pawn to guard it.")
+    if (isolated != null) return said("I'm putting pressure on Stockfish's pawn on ${at(isolated)}, which has no neighbouring pawn to guard it.")
     val eyes = centre.map { Square.valueOf(it) }.filter { attacks(now, move.to, it, me) }.map { at(it) }
     val home = if (me == Side.WHITE) '1' else '8'
     if (past.size < 24 && piece.pieceType.name in listOf("KNIGHT", "BISHOP") && move.from.name[1] == home)
         return said(voice.pick("develop", "I'm developing my $name to $to", "My $name comes into the game on $to") +
             (if (eyes.isEmpty()) "." else ", where it watches ${eyes.joinToString(" and ")}.") +
-            voice.lesson("develop", ply, "Get your pieces out before starting an attack."))
+            voice.lesson("develop", ply, "Pieces out first, attack second."))
     if (pawn && move.to.name in centre) return said("My pawn takes its share of the centre on $to." +
-        voice.lesson("centre", ply, "Central pawns give your pieces room and take squares from mine."))
+        voice.lesson("centre", ply, "Central pawns give pieces room and take squares from the other side."))
     fun central(s: Square) = maxOf(kotlin.math.abs(2 * (s.ordinal % 8) - 7), kotlin.math.abs(2 * (s.ordinal / 8) - 7))
     val bare = squares().none { now.getPiece(it).name.endsWith("QUEEN") }
     if (piece.pieceType.name == "KING" && bare && central(move.to) < central(move.from))
@@ -217,9 +217,9 @@ fun tinaSpots(past: List<String>, uci: String, label: String, voice: Voice): Str
     if (label !in slips) return null
     val (what, square) = hanging(boardOf(past + uci)) ?: return null
     voice.spokeAt = past.size + 1
-    return voice.pick("spot", "That's a slip: your $what on ${at(square)} can be won.",
-        "Look at ${at(square)}. Your $what is there for the taking.") +
-        voice.lesson("loose", past.size + 1, "Before moving, check what you are leaving unprotected.")
+    return voice.pick("spot", "Stockfish slipped: its $what on ${at(square)} can be won.",
+        "Look at ${at(square)}. Stockfish's $what is there for the taking.") +
+        voice.lesson("loose", past.size + 1, "Loose pieces are what I hunt for.")
 }
 
 /** Her face and an optional exclamation. Scores are from her side. */

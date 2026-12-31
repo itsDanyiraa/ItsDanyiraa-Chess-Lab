@@ -37,7 +37,8 @@ fun ArenaScreen(onMenu: () -> Unit) {
     var auto by remember { mutableStateOf(true) }
     var tina by remember { mutableStateOf(3) }
     var pace by remember { mutableStateOf(1) }
-    var tinaWhite by remember { mutableStateOf(false) }
+    var seat by remember { mutableStateOf(2) }
+    var tinaWhite by remember { mutableStateOf(tinaGetsWhite(2)) }
     var score by remember { mutableStateOf(0) }
     var says by remember { mutableStateOf(openingWords(known, history.size)) }
     var review by remember { mutableStateOf<Record?>(null) }
@@ -108,7 +109,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
                 mood = face
                 val text = listOfNotNull(exclaim, told.second).joinToString(" ")
                 if (text.isNotEmpty()) says = text
-                else if (announced) says = listOf("There it is.", "Done. Your turn to answer.", "That's the one.")[next.size / 2 % 3]
+                else if (announced) says = listOf("There it is.", "Done. Let's see the reply.", "That's the one.")[next.size / 2 % 3]
             }
             if (isOver(position)) {
                 val result = if (!position.isMated) 0.5 else if (tinaTurn) 1.0 else 0.0
@@ -122,7 +123,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
         catch (e: Exception) { failed = true; running = false }
     }
 
-    fun restart() { running = false; steps = 0; moves = emptyList(); labels = emptyList(); mood = Mood.CALM; score = 0; voice = Voice(); match = System.currentTimeMillis(); says = openingWords(known, history.size) }
+    fun restart() { tinaWhite = tinaGetsWhite(seat); running = false; steps = 0; moves = emptyList(); labels = emptyList(); mood = Mood.CALM; score = 0; voice = Voice(); match = System.currentTimeMillis(); says = openingWords(known, history.size) }
     val white = if (tinaWhite) "Chery Tina" else "Stockfish"
     val black = if (tinaWhite) "Stockfish" else "Chery Tina"
     val result = if (board.isMated) (if (moves.size % 2 == 1) "1-0" else "0-1") else "1/2-1/2"
@@ -160,7 +161,12 @@ fun ArenaScreen(onMenu: () -> Unit) {
             }
             val idle = moves.isEmpty()
             FilterChip(false, { tina = (tina + 1) % strengths.size }, { Text("Tina ${strengths[tina]}") }, enabled = idle)
-            FilterChip(false, { tinaWhite = !tinaWhite }, { Text("Tina plays ${if (tinaWhite) "White" else "Black"}") }, enabled = idle)
+            Text("Tina's colour: ${if (tinaWhite) "White" else "Black"}" + if (seat == 2) " (drawn at random)" else "")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("White", "Black", "Random").forEachIndexed { i, label ->
+                    FilterChip(seat == i, { seat = i; tinaWhite = tinaGetsWhite(i) }, { Text(label) }, enabled = idle)
+                }
+            }
             FilterChip(false, { pace = (pace + 1) % 3 }, { Text("Pace: ${listOf("fast", "normal", "slow")[pace]}") })
             FilterChip(false, { auto = !auto; running = false; steps = 0 }, { Text(if (auto) "Automatic" else "Move by move") })
             MaterialPanel(moves, arenaTurned(tinaWhite))

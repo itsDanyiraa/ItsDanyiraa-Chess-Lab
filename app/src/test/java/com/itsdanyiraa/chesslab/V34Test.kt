@@ -13,7 +13,7 @@ class V34Test {
     @Test fun checkIsDrawnAndSpoken() {
         val past = "e2e4 f7f6".split(" ")
         val drawn = marks(past, "d1h5")
-        assertTrue(Mark("h5e8", Kind.THREAT) in drawn)
+        assertTrue(drawn.any { it.uci == "h5e8" && it.kind == Kind.THREAT })
         assertTrue("king on e8" in preview(past, "d1h5", drawn))
     }
 

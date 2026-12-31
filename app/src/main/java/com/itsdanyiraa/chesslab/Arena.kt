@@ -29,9 +29,9 @@ fun arenaComment(line: List<String>, tinaMoved: Boolean, before: Int, after: Int
         isOver(board) -> pick("A draw. Neither of us would give an inch.", "Level to the end.")
         tinaMoved && after - before >= 150 -> pick("Oh, I like where this is going.", "Now that's the chance I was after.")
         !tinaMoved && before - after >= 150 -> pick("Hm. That gives me a real problem.", "I need to think harder after that one.")
-        board.isKingAttacked -> if (tinaMoved) pick("Check. Your king, please.", "Let's see that king move.") else pick("I need to be careful with my king here.", "Checking me already?")
+        board.isKingAttacked -> if (tinaMoved) pick("Check. Stockfish's king has to answer.", "Let's see that king move.") else pick("I need to be careful with my king here.", "Checking me already?")
         isCapture(boardOf(past), boardOf(past).legalMoves().first { it.toString() == line.last() }) && n % 3 == 0 ->
-            if (tinaMoved) pick("I'll take that.", "Thank you, that's mine now.") else pick("There goes one of mine.", "Fair enough, a capture.")
+            if (tinaMoved) pick("I'll take that.", "That one's mine now.") else pick("There goes one of mine.", "Fair enough, a capture.")
         else -> null
     }
 }

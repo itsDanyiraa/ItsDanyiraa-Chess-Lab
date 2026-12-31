@@ -10,7 +10,7 @@ class V32Test {
 
     @Test fun freeCaptureIsCalledWinning() {
         val text = said("4k3/8/8/3r4/8/8/8/3QK3 w - - 0 1", "d1d5")!!
-        assertTrue(text, "winning your rook on d5" in text)
+        assertTrue(text, "winning Stockfish's rook on d5" in text)
     }
 
     @Test fun recaptureIsNotCalledWinning() {
@@ -45,10 +45,10 @@ class V32Test {
     @Test fun quietMovesDoNotAllGetCommentAndLessonsDoNotRepeat() {
         val voice = Voice()
         val first = tinaExplains(emptyList(), "g1f3", emptyList(), voice = voice)!!
-        assertTrue(first, "Get your pieces out" in first)
+        assertTrue(first, "Pieces out first" in first)
         assertNull(tinaExplains(listOf("g1f3", "g8f6"), "b1c3", emptyList(), voice = voice))
         val later = tinaExplains("g1f3 g8f6 a2a3 a7a6 h2h3 h7h6".split(" "), "b1c3", emptyList(), voice = voice)!!
-        assertFalse(later, "Get your pieces out" in later)
+        assertFalse(later, "Pieces out first" in later)
     }
 
     @Test fun opponentSlipIsOnlyNamedWhenSomethingHangs() {
