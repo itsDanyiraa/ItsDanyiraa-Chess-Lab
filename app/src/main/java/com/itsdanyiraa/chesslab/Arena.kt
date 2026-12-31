@@ -5,10 +5,14 @@ fun tinaPick(lines: List<Line>, past: List<String>, base: String): String {
     val anchor = lines.firstOrNull { it.move == base } ?: return base
     fun taste(move: String): Int {
         val reasons = why(past, move).joinToString()
-        return (if ("check" in reasons) 3 else 0) + (if ("castles" in reasons) 3 else 0) +
+        val line = lines.first { it.move == move }
+        return (if ("check" in reasons && line.score >= anchor.score) 3 else 0) + (if ("castles" in reasons) 3 else 0) +
             (if ("new piece" in reasons) 2 else 0) + (if ("out of danger" in reasons) 2 else 0)
     }
+    fun key(m: List<String>) = boardOf(m).fen.split(" ").take(4)
+    val seen = if (anchor.score >= 0) past.indices.map { key(past.take(it)) }.toSet() else emptySet()
     return lines.filter { kotlin.math.abs(it.score - anchor.score) <= 20 && kotlin.math.abs(it.score) < 9000 }
+        .filter { it.move == base || key(past + it.move) !in seen }
         .maxByOrNull { taste(it.move) * 2 + if (it.move == base) 1 else 0 }?.move ?: base
 }
 
@@ -29,4 +33,10 @@ fun arenaComment(line: List<String>, tinaMoved: Boolean, before: Int, after: Int
             if (tinaMoved) pick("I'll take that.", "Thank you, that's mine now.") else pick("There goes one of mine.", "Fair enough, a capture.")
         else -> null
     }
+}
+
+/** An unfinished exercise resumes where you left it; anything unreadable starts again. */
+fun savedLine(start: String, saved: String?): List<String> {
+    val line = listOf(start) + saved.orEmpty().split(" ").filter { it.isNotEmpty() }
+    return if (runCatching { boardOf(line) }.isSuccess) line else listOf(start)
 }

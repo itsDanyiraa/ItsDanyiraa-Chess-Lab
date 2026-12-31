@@ -34,6 +34,16 @@ fun threat(board: Board): Pair<String, Square>? {
 }
 
 private val lines = mapOf(
+    "arena_great" to listOf("Now that's a move I'm happy with.", "Oh, I really like that one.", "There it is. I knew something was there.",
+        "That felt good.", "Watch this one closely."),
+    "arena_mistake" to listOf("That wasn't my best decision.", "Ugh. I wanted that one back the moment I played it.",
+        "Careless of me.", "No excuses, I misjudged that.", "Right. Now I have to repair it."),
+    "arena_lost" to listOf("Well... I didn't see that coming.", "That hurts. Stay with me.", "Okay, that was sharp.",
+        "I gave ground there.", "Not how I pictured this."),
+    "arena_chance" to listOf("Wait, I think I see something.", "That's an opening for me.", "Thank you. I can use that.",
+        "Now we have something to work with."),
+    "arena_pressure" to listOf("Okay, I need to be careful here.", "This is getting tight.", "Deep breath. Defence first.",
+        "No heroics for a few moves."),
     "end_win" to listOf("You got me. I want a rematch.", "That was yours from start to finish. Well played.",
         "Fine, you win this round. I'm taking notes.", "Nicely done. I didn't make it easy, did I?"),
     "end_lose" to listOf("That one is mine. Want to see where it turned?", "Good fight. Let's find the moment together.",

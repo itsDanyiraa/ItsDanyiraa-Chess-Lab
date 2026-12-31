@@ -59,12 +59,16 @@ fun EndgameScreen(onMenu: () -> Unit) {
 
     val exercise = exercises[index]
     val start = "fen:${exercise.fen}"
-    var line by remember(index) { mutableStateOf(listOf(start)) }
+    var line by remember(index) { mutableStateOf(savedLine(start, prefs.getString("endgameLine$index", null))) }
     var picked by remember(line) { mutableStateOf<Square?>(null) }
     var done by remember(index) { mutableStateOf(false) }
     var thinking by remember(index) { mutableStateOf(false) }
     var says by remember(index) { mutableStateOf(exercise.intro) }
     val board = boardOf(line)
+    androidx.activity.compose.BackHandler { open = null }
+    LaunchedEffect(line, done) {
+        prefs.edit().putString("endgameLine$index", if (done) "" else line.drop(1).joinToString(" ")).apply()
+    }
     val legal = if (done || thinking || line.size % 2 == 0) emptyList() else board.legalMoves()
 
     // After your move: judge it, then let the engine defend as well as it can.
@@ -126,6 +130,10 @@ fun EndgameScreen(onMenu: () -> Unit) {
         }
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = { open = null }) { Text("\u2190 Back") }
+            TextButton(onClick = onMenu) { Text("Home") }
+        }
         if (screen.screenWidthDp > screen.screenHeightDp) Row {
             boardArea(Modifier.width((screen.screenHeightDp - 60).dp)); info(Modifier.weight(1f).padding(start = 8.dp))
         } else {
