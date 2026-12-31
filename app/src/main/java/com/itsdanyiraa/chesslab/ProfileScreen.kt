@@ -67,7 +67,7 @@ private fun Meter(name: String, value: String, share: Float, tint: Color) {
 
 /** Oldest on the left, with the range written so a fall can't read as a rise. */
 @Composable
-private fun LineChart(values: List<Int>) {
+fun LineChart(values: List<Int>) {
     Canvas(Modifier.fillMaxWidth().height(110.dp).padding(6.dp)) {
         val low = values.min()
         val span = (values.max() - low).coerceAtLeast(1)

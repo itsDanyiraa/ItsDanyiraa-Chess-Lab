@@ -23,17 +23,23 @@ fun ArenaScreen(onMenu: () -> Unit) {
     val context = LocalContext.current
     val engine = remember { Engine(context.applicationInfo.nativeLibraryDir) }
     DisposableEffect(Unit) { onDispose { engine.close() } }
-    val wing = remember { attackedWing(habits(since(loadGames(context), context.getSharedPreferences("game", 0).getLong("memorySince", 0)))) }
+    val prefs = remember { context.getSharedPreferences("game", 0) }
+    var history by remember { mutableStateOf(bouts(prefs.getString("arena", ""))) }
+    // Tina's memory reset also forgets what she learned about Stockfish; ratings stay.
+    val known = remember(history) { tendencies(history.filter { it.id > prefs.getLong("memorySince", 0) }) }
+    var match by remember { mutableStateOf(System.currentTimeMillis()) }
+    val rating = arenaRating(history)
+    // Fixed for the length of a match, so a result can't change the engine mid-game.
+    val target = remember(match) { arenaRating(history).coerceIn(300, 3190) }
     var moves by remember { mutableStateOf(listOf<String>()) }
     var running by remember { mutableStateOf(false) }
     var steps by remember { mutableStateOf(0) }
     var auto by remember { mutableStateOf(true) }
-    var rival by remember { mutableStateOf(3) }
     var tina by remember { mutableStateOf(3) }
     var pace by remember { mutableStateOf(1) }
     var tinaWhite by remember { mutableStateOf(false) }
     var score by remember { mutableStateOf(0) }
-    var says by remember { mutableStateOf("Set us up and press Start. I'm ready.") }
+    var says by remember { mutableStateOf(openingWords(known, history.size)) }
     var review by remember { mutableStateOf<Record?>(null) }
     var failed by remember { mutableStateOf(false) }
     var mood by remember { mutableStateOf(Mood.CALM) }
@@ -55,8 +61,9 @@ fun ArenaScreen(onMenu: () -> Unit) {
             val tinaTurn = (moves.size % 2 == 0) == tinaWhite
             val result = withContext(Dispatchers.IO) {
                 val options = engine.top(moves)
-                val chosen = if (tinaTurn) tinaPick(options, moves, engine.think(moves, strengthFor(strengths[tina]), wing))
-                    else engine.think(moves, strengthFor(strengths[rival]))
+                val chosen = if (tinaTurn) tinaPick(options, moves, engine.think(moves, strengthFor(strengths[tina]), guardWing(known)),
+                    known.any { it.name == "early exchanges" })
+                    else engine.think(moves, strengthFor(target))
                 val next = moves + chosen
                 // White's view of the new position.
                 // Her opponent's best answer comes from the same cached search as the evaluation.
@@ -68,8 +75,9 @@ fun ArenaScreen(onMenu: () -> Unit) {
                 val forTina = if (tinaTurn) mine else -mine
                 val words = if (tinaTurn) tinaExplains(moves, chosen, options, label, reply, forTina, voice)
                     else tinaSpots(moves, chosen, label, voice)
+                val note = words ?: if (tinaTurn && next.size % 6 < 2) strategy(moves, chosen) else null
                 // The move is named, so an older comment is never read as being about the current position.
-                Triple(chosen, value, label to words?.let { "${sanOf(next).last()}: $it" })
+                Triple(chosen, value, label to note?.let { "${sanOf(next).last()}: $it" })
             }
             val (move, after, told) = result
             val sign = if (tinaWhite) 1 else -1
@@ -84,6 +92,11 @@ fun ArenaScreen(onMenu: () -> Unit) {
                 val text = listOfNotNull(exclaim, told.second).joinToString(" ")
                 if (text.isNotEmpty()) says = text
             }
+            if (isOver(position)) {
+                val result = if (!position.isMated) 0.5 else if (tinaTurn) 1.0 else 0.0
+                history = recordBout(history, match, result, opponentHabits(next, !tinaWhite))
+                prefs.edit().putString("arena", history.joinToString(";") { it.encode() }).commit()
+            }
             score = after
             labels = labels + told.first
             moves = next
@@ -91,7 +104,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
         catch (e: Exception) { failed = true; running = false }
     }
 
-    fun restart() { running = false; steps = 0; moves = emptyList(); labels = emptyList(); mood = Mood.CALM; score = 0; voice = Voice(); says = "Fresh board. Let's go again." }
+    fun restart() { running = false; steps = 0; moves = emptyList(); labels = emptyList(); mood = Mood.CALM; score = 0; voice = Voice(); match = System.currentTimeMillis(); says = openingWords(known, history.size) }
     val white = if (tinaWhite) "Chery Tina" else "Stockfish"
     val black = if (tinaWhite) "Stockfish" else "Chery Tina"
     val result = if (board.isMated) (if (moves.size % 2 == 1) "1-0" else "0-1") else "1/2-1/2"
@@ -100,7 +113,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
 
     val boardArea: @Composable (Modifier) -> Unit = { size ->
         Column(size) {
-        Text("Stockfish ${strengths[rival]}")
+        Text("Stockfish · strength target $target")
         BoardFrame(arenaTurned(tinaWhite), score, false, Modifier.fillMaxWidth()) {
             ChessBoard(moves, arenaTurned(tinaWhite), null, emptyList(), checkedKing(board), onTap = {},
                 onDragStart = { false }, onDrop = { _, _ -> false }) { _, _, _ -> }
@@ -123,12 +136,25 @@ fun ArenaScreen(onMenu: () -> Unit) {
                     Text(if (over) "Analyse" else "Stop and analyse") }
             }
             val idle = moves.isEmpty()
-            FilterChip(false, { rival = (rival + 1) % strengths.size }, { Text("Stockfish ${strengths[rival]}") }, enabled = idle)
             FilterChip(false, { tina = (tina + 1) % strengths.size }, { Text("Tina ${strengths[tina]}") }, enabled = idle)
             FilterChip(false, { tinaWhite = !tinaWhite }, { Text("Tina plays ${if (tinaWhite) "White" else "Black"}") }, enabled = idle)
             FilterChip(false, { pace = (pace + 1) % 3 }, { Text("Pace: ${listOf("fast", "normal", "slow")[pace]}") })
             FilterChip(false, { auto = !auto; running = false; steps = 0 }, { Text(if (auto) "Automatic" else "Move by move") })
             MaterialPanel(moves, arenaTurned(tinaWhite))
+            Text("Arena ratings: Tina $rating, Stockfish ${rivalRating(rating)}", style = MaterialTheme.typography.titleMedium)
+            Text("Internal ratings, not official ones. The engine target is a setting, not a guaranteed playing strength.",
+                style = MaterialTheme.typography.labelSmall)
+            history.lastOrNull()?.let { Text("Last match: ${if (it.change >= 0) "+" else ""}${it.change} for Tina") }
+            Text("Tina: ${history.count { it.score == 1.0 }} won, ${history.count { it.score == 0.5 }} drawn, ${history.count { it.score == 0.0 }} lost")
+            if (history.size >= 2) LineChart(listOf(ARENA_START) + history.takeLast(30).map { it.rating })
+            history.takeLast(5).reversed().forEach {
+                Text("${java.text.DateFormat.getDateInstance().format(java.util.Date(it.id))}: " +
+                    "${if (it.score == 1.0) "Tina won" else if (it.score == 0.0) "Stockfish won" else "Draw"}, Tina ${it.rating}")
+            }
+            known.take(4).forEach {
+                Text("Stockfish habit: ${it.name}, ${it.games} of ${it.total} matches, ${it.confidence} confidence, ${it.trend}",
+                    style = MaterialTheme.typography.bodySmall)
+            }
             val sans = remember(moves) { sanOf(moves) }
             sans.indices.chunked(2).forEach { pair ->
                 Row(verticalAlignment = Alignment.CenterVertically) {

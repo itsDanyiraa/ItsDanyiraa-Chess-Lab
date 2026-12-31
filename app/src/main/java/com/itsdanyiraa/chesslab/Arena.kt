@@ -1,13 +1,14 @@
 package com.itsdanyiraa.chesslab
 
 /** Tina's taste, used only between moves within 20 centipawns of the engine-backed choice. */
-fun tinaPick(lines: List<Line>, past: List<String>, base: String): String {
+fun tinaPick(lines: List<Line>, past: List<String>, base: String, keepPieces: Boolean = false): String {
     val anchor = lines.firstOrNull { it.move == base } ?: return base
     fun taste(move: String): Int {
         val reasons = why(past, move).joinToString()
         val line = lines.first { it.move == move }
         return (if ("check" in reasons && line.score >= anchor.score) 3 else 0) + (if ("castles" in reasons) 3 else 0) +
-            (if ("new piece" in reasons) 2 else 0) + (if ("out of danger" in reasons) 2 else 0)
+            (if ("new piece" in reasons) 2 else 0) - (if (keepPieces && "captures the" in reasons) 2 else 0) +
+            0 + (if ("out of danger" in reasons) 2 else 0)
     }
     fun key(m: List<String>) = boardOf(m).fen.split(" ").take(4)
     val seen = if (anchor.score >= 0) past.indices.map { key(past.take(it)) }.toSet() else emptySet()
