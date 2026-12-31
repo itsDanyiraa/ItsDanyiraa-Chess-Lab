@@ -5,7 +5,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 
 private val options = listOf(
-    "Reset statistics" to "Clears wins, losses, draws, streaks, accuracy history, rating (back to 1000) and rating history.",
+    "Reset statistics" to "Clears wins, losses, draws, streaks, accuracy history, rating (back to 300) and rating history.",
     "Reset Tina's memory" to "Tina forgets learned habits and weaknesses. Games played from now on teach her again.",
     "Reset everything" to "PERMANENTLY deletes all saved and unfinished games, reviews, analysis, ratings, statistics, puzzles, Tina's memory, settings and automatic backups. Files you exported yourself are not touched.")
 

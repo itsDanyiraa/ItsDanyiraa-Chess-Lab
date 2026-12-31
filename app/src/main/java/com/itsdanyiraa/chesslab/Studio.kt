@@ -3,6 +3,8 @@ package com.itsdanyiraa.chesslab
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -243,28 +245,36 @@ fun Studio(game: Record, onBack: () -> Unit) {
 @Composable
 private fun Summary(game: Record, plies: List<Ply>, side: Int, category: String,
     onSide: (Int) -> Unit, onCategory: (String) -> Unit, onJump: (Int) -> Unit) {
-    val own = plies.indices.filter { it % 2 == side }
-    if (own.isEmpty()) return
-    Row { listOf(game.white, game.black).forEachIndexed { i, name ->
-        FilterChip(side == i, { onSide(i) }, { Text(name) }, Modifier.padding(end = 8.dp)) } }
-    val score = own.map { accuracy(plies[it].before, plies[it].after) }.average()
-    val loss = own.map { (plies[it].before.coerceIn(-1000, 1000) - plies[it].after.coerceIn(-1000, 1000)).coerceAtLeast(0) }.average()
-    Text("${score.toInt()}% accuracy", style = MaterialTheme.typography.headlineMedium)
-    LinearProgressIndicator({ (score / 100).toFloat() }, Modifier.fillMaxWidth().height(8.dp))
-    Text("Result ${game.result} · ${own.size} moves · average loss ${loss.toInt()} cp · ${opening(game.moves)}")
-    listOf("Brilliant", "Great", "Book", "Best", "Excellent", "Good", "Inaccuracy", "Mistake", "Blunder", "Missed Win").chunked(3).forEach { row ->
-        Row { row.forEach { label ->
-            val count = own.count { plies[it].label == label }
-            FilterChip(category == label, { onCategory(label) }, { Text("$label $count") },
-                Modifier.weight(1f).padding(end = 4.dp), enabled = count > 0)
-        } }
-    }
+    if (plies.isEmpty()) return
+    val both = listOf(0, 1).map { c -> plies.indices.filter { it % 2 == c } }
+    val scores = both.map { own -> if (own.isEmpty()) 0.0 else own.map { accuracy(plies[it].before, plies[it].after) }.average() }
     val sans = remember(game) { sanOf(game.moves) }
-    own.filter { plies[it].label == category }.forEach {
-        TextButton(onClick = { onJump(it) }) { Text("Move ${it / 2 + 1}: ${sans[it]}") }
+    @Composable
+    fun line(name: String, white: String, black: String, onClick: (() -> Unit)? = null) =
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).then(if (onClick == null) Modifier else Modifier.clickable { onClick() })) {
+            Text(white, Modifier.weight(1f), textAlign = TextAlign.Center)
+            Text(name, Modifier.weight(1.3f), textAlign = TextAlign.Center, color = Color(0xFFC9A6FF))
+            Text(black, Modifier.weight(1f), textAlign = TextAlign.Center)
+        }
+    line("", "White\n${game.white}", "Black\n${game.black}")
+    line("Accuracy", "${scores[0].toInt()}%", "${scores[1].toInt()}%")
+    val loss = both.map { own -> if (own.isEmpty()) 0 else own.map {
+        (plies[it].before.coerceIn(-1000, 1000) - plies[it].after.coerceIn(-1000, 1000)).coerceAtLeast(0) }.average().toInt() }
+    line("Average loss", "${loss[0]} cp", "${loss[1]} cp")
+    listOf("Brilliant", "Great", "Book", "Best", "Excellent", "Good", "Inaccuracy", "Mistake", "Blunder", "Missed Win").forEach { label ->
+        val n = both.map { own -> own.count { plies[it].label == label } }
+        line(label, "${n[0]}", "${n[1]}") { onCategory(label) }
+        if (category == label) (both[0] + both[1]).sorted().filter { plies[it].label == label }.forEach {
+            TextButton(onClick = { onJump(it) }) { Text("${it / 2 + 1}${if (it % 2 == 0) "." else "..."} ${sans[it]}") }
+        }
     }
+    val gap = (scores[0] - scores[1]).toInt()
+    Text(if (gap == 0) "Accuracy was about level." else "${if (gap > 0) "White" else "Black"} played more accurately, by ${kotlin.math.abs(gap)} points.")
+    Text("Result ${game.result} · ${opening(game.moves)}")
     Text("Important moments", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
-    moments(plies, side).forEach { (title, i) ->
-        TextButton(onClick = { onJump(i) }) { Text("$title · ${i / 2 + 1}${if (i % 2 == 0) "." else "..."} ${sans[i]}") }
+    listOf(0 to "White", 1 to "Black").forEach { (c, name) ->
+        moments(plies, c).filter { c == 0 || it.first != "Turning point" }.forEach { (title, i) ->
+            TextButton(onClick = { onJump(i) }) { Text("$name · $title: ${i / 2 + 1}${if (i % 2 == 0) "." else "..."} ${sans[i]}") }
+        }
     }
 }

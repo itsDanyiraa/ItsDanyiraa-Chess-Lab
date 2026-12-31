@@ -126,7 +126,7 @@ fun ProfileScreen(onMenu: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically) {
                 Portrait(80)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text("${prefs.getInt("rating", 1000)}", style = MaterialTheme.typography.displaySmall,
+                    Text("${prefs.getInt("rating", 300)}", style = MaterialTheme.typography.displaySmall,
                         fontWeight = FontWeight.Bold, color = Color.White)
                     Text(if (rated < PROVISIONAL_GAMES) "Provisional rating" else "Your rating", color = lilac)
                     Text("$rated rated · in-app estimate", style = MaterialTheme.typography.labelSmall)

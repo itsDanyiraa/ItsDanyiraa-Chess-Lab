@@ -7,7 +7,7 @@ private fun pool(text: String) = text.trim().lines().map { it.trim() }
 /** Chery Tina treats every game as an experiment: curious, competitive, a little cheeky. */
 private val voice = mapOf(
     "strong" to pool("""Okay, I didn't expect that.
-        That goes straight into my lab notes.
+        Oh, I'm not forgetting that one.
         You're making this rather difficult for me.
         Hmm. My hypothesis was that you'd miss that.
         Clean. Annoyingly clean.
@@ -21,7 +21,7 @@ private val voice = mapOf(
         Interesting experiment. Risky, though.
         Ooh. I have questions about that.
         That might sting a little.
-        My notes say: suspicious.
+        Hmm. That looks suspicious to me.
         Bold. Let's find out if it's wise.
         I think something slipped past you.
         You may want that one back.
@@ -74,7 +74,7 @@ private val voice = mapOf(
         There goes my trap."""),
     "streak" to pool("""Three good ones in a row. Who trained you?
         You're on a run, and I don't love it.
-        My data says you're warming up.
+        You're finding your rhythm, aren't you?
         Consistent today, aren't you?
         Alright, I'm officially paying attention."""),
     "youAhead" to pool("""You're in a comfortable spot now. Don't nap.

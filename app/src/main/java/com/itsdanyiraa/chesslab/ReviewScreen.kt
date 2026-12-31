@@ -36,7 +36,7 @@ fun saveGame(context: Context, record: Record): String? {
     if (!prefs.getBoolean("adaptiveGame", false) || opponent == 0 || record.moves.size < 4) return null
     val score = if (record.result == "1/2-1/2") 0.5
         else if ((record.result == "1-0") == (record.black == "Chery Tina")) 1.0 else 0.0
-    val old = prefs.getInt("rating", 1000)
+    val old = prefs.getInt("rating", 300)
     val count = prefs.getInt("ratedGames", 0)
     val next = newRating(old, opponent, score, count)
     val history = prefs.getString("ratingHistory", "")!!.split(",").filter { it.isNotEmpty() } + "$next"

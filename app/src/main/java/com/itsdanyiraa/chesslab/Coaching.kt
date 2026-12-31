@@ -54,7 +54,9 @@ fun advise(moves: List<String>, ply: Ply, mine: Boolean = true): Advice {
     val best = if (ply.best.isEmpty()) "" else sanOf(past + ply.best).last()
     if (ply.label in badLabels) {
         val open = pick(n, "Oh, careful.", "Hmm, let's look at this one.", "This is worth learning from.", "Wait a moment.")
-        val tail = if (best.isNotEmpty() && ply.best != moves.last()) " $best was stronger." else ""
+        val reasons = if (ply.best.isNotEmpty() && ply.best != moves.last()) why(past, ply.best) else emptyList()
+        val tail = if (best.isEmpty() || ply.best == moves.last()) "" else
+            " $best was stronger" + if (reasons.isEmpty()) "." else ": it ${reasons.joinToString(" and ")}."
         fun say(theme: String?, reason: String) = Advice(theme, "$open $reason$tail")
         if (ply.after < -9000) return say("mate", "$san allows a forced checkmate.")
         if (ply.before > 9000) return say("missed mate", "There was a forced checkmate here.")
@@ -87,7 +89,8 @@ fun advise(moves: List<String>, ply: Ply, mine: Boolean = true): Advice {
         else -> pick(n, "A sound move.", "That works.", "Solid and sensible.")
     }
     val motif = motifs(moves).firstOrNull()
-    return Advice(motif?.first, "$praise " + if (motif != null) "$san ${motif.second}." else idea(past, moves.last()))
+    val reasons = why(past, moves.last())
+    return Advice(motif?.first, "$praise " + if (reasons.isNotEmpty()) "$san ${reasons.joinToString(" and ")}." else idea(past, moves.last()))
 }
 
 private val focus = mapOf("defender" to "Before moving a piece, check what it is protecting.",

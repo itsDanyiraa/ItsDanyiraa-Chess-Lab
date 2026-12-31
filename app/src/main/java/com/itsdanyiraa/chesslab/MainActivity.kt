@@ -89,11 +89,20 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
     var error by remember { mutableStateOf("") }
     var eval by remember { mutableStateOf("") }
     val wing = remember { if (ai) attackedWing(habits(since(loadGames(context), prefs.getLong("memorySince", 0)))) else null }
-    val inbox = remember { Inbox("You're playing ${if (white) "White" else "Black"}. " + ((if (ai) since(loadGames(context), prefs.getLong("memorySince", 0)).let { g -> habits(g).let { h ->
-        if (h.isEmpty()) memory(g) else sentence(h[g.size % h.size], g.size / h.size) } } else null) ?: "Good luck!") + ((if (ai) weaknesses(studied(context, "memorySince")).firstOrNull() else null)
-        ?.let { " Watch out today: in ${it.second} reviewed games you were ${it.first}." } ?: "")) }
+    val inbox = remember { Inbox("You're playing ${if (white) "White" else "Black"}. " +
+        (if (ai) memory(since(loadGames(context), prefs.getLong("memorySince", 0))) ?: "Good luck!" else "Good luck!")) }
+    val known = remember { if (ai) habits(since(loadGames(context), prefs.getLong("memorySince", 0))).map { it.key }.toSet() else emptySet() }
+    val mentioned = remember { mutableSetOf<String>() }
     val tina = remember { Persona() }
     LaunchedEffect(history) { inbox.moved(history.split(" ").count { it.isNotEmpty() }) }
+    // At most two memories a game, and only about your own move.
+    LaunchedEffect(history) {
+        val line = history.split(" ").filter { it.isNotEmpty() }
+        if (ai && line.isNotEmpty() && (line.size % 2 == 1) == white && mentioned.size < 2)
+            remark(known, line, (System.currentTimeMillis() / 1000 % 97).toInt())?.let { (key, text) ->
+                if (mentioned.add(key)) inbox.post(text, true)
+            }
+    }
     val sounds = remember { Sounds(context) }
     DisposableEffect(Unit) { onDispose { sounds.release() } }
     var queue by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -364,6 +373,8 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
     val controls: @Composable (Modifier) -> Unit = { rest ->
         Column(rest.fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally) {
+        MaterialPanel(moves, turned)
+        if (ai) Text("Undo makes this game unrated. Look back does not.", style = MaterialTheme.typography.labelSmall)
         if (ai) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(onClick = { help(false) }, enabled = !aiTurn && legal.isNotEmpty(), modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Hint", maxLines = 1) }

@@ -60,7 +60,7 @@ fun App() {
     var manual by remember { mutableStateOf(prefs.getInt("manual", prefs.getInt("level", 2))) }
     var adaptive by remember { mutableStateOf(prefs.getBoolean("adaptive", true)) }
     val level = manual
-    val rating = prefs.getInt("rating", 1000)
+    val rating = prefs.getInt("rating", 300)
 
     fun start(ai: Boolean, fresh: Boolean) {
         val edit = prefs.edit().putBoolean("ai", ai)
