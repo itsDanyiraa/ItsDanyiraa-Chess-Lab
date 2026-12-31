@@ -85,6 +85,8 @@ fun App() {
         else if (screen == "puzzles") PuzzleScreen { screen = "menu" }
         else if (screen == "profile") ProfileScreen { screen = "menu" }
         else if (screen == "review") ReviewScreen { screen = "menu" }
+        else if (screen == "arena") ArenaScreen { screen = "menu" }
+        else if (screen == "endgame") EndgameScreen { screen = "menu" }
         else if (screen != "menu") GameScreen(screen == "ai", { screen = "review" }) { screen = "menu" }
         else {
             val fade = remember { Animatable(0f) }
@@ -136,6 +138,10 @@ fun App() {
                         }
                     }
                     Tile("\u265F\uFE0E  Local 2 players / Free practice", Modifier.fillMaxWidth()) { start(false, true) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Tile("Tina's Arena", Modifier.weight(1f)) { screen = "arena" }
+                        Tile("Endgame training", Modifier.weight(1f)) { screen = "endgame" }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Tile("Saved games & review", Modifier.weight(1f)) { screen = "review" }
                         Tile("Puzzles from my mistakes", Modifier.weight(1f)) { screen = "puzzles" }

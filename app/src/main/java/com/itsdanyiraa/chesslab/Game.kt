@@ -5,8 +5,11 @@ import com.github.bhlangonijr.chesslib.move.Move
 import com.github.bhlangonijr.chesslib.move.MoveList
 
 /** Replays UCI moves from the start so repetition history is preserved. */
+/** A list may open with "fen:..." to start from a set position. */
 fun boardOf(moves: List<String>): Board = Board().also { b ->
-    moves.forEach { uci -> b.doMove(b.legalMoves().first { it.toString() == uci }) }
+    val custom = moves.firstOrNull()?.startsWith("fen:") == true
+    if (custom) b.loadFromFen(moves.first().removePrefix("fen:"))
+    moves.drop(if (custom) 1 else 0).forEach { uci -> b.doMove(b.legalMoves().first { it.toString() == uci }) }
 }
 
 fun sanOf(moves: List<String>): List<String> {
@@ -37,3 +40,11 @@ fun checkedKing(b: Board) = if (b.isKingAttacked()) b.getKingSquare(b.sideToMove
 /** Call before the move is made. A pawn changing file onto an empty square is en passant. */
 fun isCapture(b: Board, m: Move) = b.getPiece(m.to).name != "NONE" ||
     (b.getPiece(m.from).name.endsWith("PAWN") && m.from.name[0] != m.to.name[0])
+
+/** The UCI position command for a move list. */
+fun position(moves: List<String>): String {
+    val custom = moves.firstOrNull()?.startsWith("fen:") == true
+    val rest = moves.drop(if (custom) 1 else 0)
+    return "position " + (if (custom) "fen " + moves.first().removePrefix("fen:") else "startpos") +
+        if (rest.isEmpty()) "" else " moves " + rest.joinToString(" ")
+}

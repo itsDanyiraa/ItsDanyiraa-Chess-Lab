@@ -46,7 +46,7 @@ class Engine(private val dir: String) {
         }
         options.forEach { (name, value) -> send("setoption name $name value $value") }
         send("isready"); read("readyok")
-        send("position startpos" + if (moves.isEmpty()) "" else " moves " + moves.joinToString(" "))
+        send(position(moves))
         send("go $go")
         val lines = sortedMapOf<Int, Line>()
         val best = read("bestmove") { text ->

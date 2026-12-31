@@ -4,7 +4,7 @@ import com.github.bhlangonijr.chesslib.Square
 
 /** The pieces that travel for the last move: one, or two when castling. */
 fun movers(moves: List<String>): List<Pair<Square, Square>> {
-    val uci = moves.lastOrNull() ?: return emptyList()
+    val uci = moves.lastOrNull()?.takeUnless { it.startsWith("fen:") } ?: return emptyList()
     val from = Square.valueOf(uci.substring(0, 2).uppercase())
     val to = Square.valueOf(uci.substring(2, 4).uppercase())
     val files = to.ordinal % 8 - from.ordinal % 8
