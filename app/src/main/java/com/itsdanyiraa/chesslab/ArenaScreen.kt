@@ -54,7 +54,11 @@ fun ArenaScreen(onMenu: () -> Unit) {
         return
     }
 
+    // Arrows belong to one position; they are only drawn while it is still on the board.
+    var shownMarks by remember { mutableStateOf<Pair<List<String>, List<Mark>>?>(null) }
+    var lastShown by remember { mutableStateOf(-10) }
     LaunchedEffect(moves, running, steps) {
+        shownMarks = null
         if (over || !(running && auto || steps > moves.size)) return@LaunchedEffect
         try {
             delay(listOf(300L, 1200L, 3000L)[pace])
@@ -80,6 +84,19 @@ fun ArenaScreen(onMenu: () -> Unit) {
                 Triple(chosen, value, label to note?.let { "${sanOf(next).last()}: $it" })
             }
             val (move, after, told) = result
+            var announced = false
+            if ((moves.size % 2 == 0) == tinaWhite) {
+                val drawn = marks(moves, move)
+                if (worthShowing(moves, move, drawn, moves.size - lastShown)) {
+                    val words = preview(moves, move, drawn)
+                    says = words
+                    mood = Mood.FOCUSED
+                    shownMarks = moves to drawn
+                    delay((1500L + words.length * 30L).coerceAtMost(6000L))
+                    lastShown = moves.size
+                    announced = true
+                }
+            }
             val sign = if (tinaWhite) 1 else -1
             val next = moves + move
             val position = boardOf(next)
@@ -91,6 +108,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
                 mood = face
                 val text = listOfNotNull(exclaim, told.second).joinToString(" ")
                 if (text.isNotEmpty()) says = text
+                else if (announced) says = listOf("There it is.", "Done. Your turn to answer.", "That's the one.")[next.size / 2 % 3]
             }
             if (isOver(position)) {
                 val result = if (!position.isMated) 0.5 else if (tinaTurn) 1.0 else 0.0
@@ -116,9 +134,14 @@ fun ArenaScreen(onMenu: () -> Unit) {
         Text("Stockfish · strength target $target")
         BoardFrame(arenaTurned(tinaWhite), score, false, Modifier.fillMaxWidth()) {
             ChessBoard(moves, arenaTurned(tinaWhite), null, emptyList(), checkedKing(board), onTap = {},
-                onDragStart = { false }, onDrop = { _, _ -> false }) { _, _, _ -> }
+                onDragStart = { false }, onDrop = { _, _ -> false }) { cell, _, moving ->
+                val marksNow = shownMarks
+                if (!moving && marksNow != null && marksNow.first == moves)
+                    MarkCanvas(marksNow.second, arenaTurned(tinaWhite), Modifier.size(cell * 8))
+            }
         }
-        Text("Chery Tina ${strengths[tina]}", color = MaterialTheme.colorScheme.primary)
+        Text("Chery Tina · rating $rating" + (history.lastOrNull()?.let { "  (${if (it.change >= 0) "+" else ""}${it.change})" } ?: ""),
+            style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         }
     }
     val info: @Composable (Modifier) -> Unit = { modifier ->
