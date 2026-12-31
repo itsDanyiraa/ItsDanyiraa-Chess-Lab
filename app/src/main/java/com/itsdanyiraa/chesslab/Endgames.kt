@@ -36,3 +36,61 @@ fun drill(text: String?): Drill = text?.split(",")?.mapNotNull { it.toIntOrNull(
 fun nextExercise(drills: List<Drill>): Int = drills.indices.minWith(compareBy<Int> {
     if (drills[it].solved == 0 && drills[it].attempts > 0) 0 else if (drills[it].attempts == 0) 1 else 2
 }.thenBy { drills[it].solved.toDouble() / drills[it].attempts.coerceAtLeast(1) })
+
+/** Kept beside Drill, under its own key, so progress saved by older versions reads unchanged. */
+data class Tries(val misses: Int = 0, val retries: Int = 0, val assisted: Int = 0,
+    val running: Boolean = false, val flawed: Boolean = false, val takenBack: Boolean = false) {
+    fun missed() = copy(misses = misses + 1, running = true, flawed = true, takenBack = true)
+    fun moved() = copy(retries = retries + if (takenBack) 1 else 0, running = true, takenBack = false)
+    fun solved() = copy(assisted = assisted + if (flawed) 1 else 0).restarted()
+    fun restarted() = copy(running = false, flawed = false, takenBack = false)
+    fun encode() = listOf(misses, retries, assisted, if (running) 1 else 0, if (flawed) 1 else 0, if (takenBack) 1 else 0).joinToString(",")
+}
+
+fun tries(text: String?): Tries = text?.split(",")?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 6 }
+    ?.let { Tries(it[0], it[1], it[2], it[3] == 1, it[4] == 1, it[5] == 1) } ?: Tries()
+
+/** Mastery still means three solves without a wrong move, as it did before takebacks. */
+fun mastered(drill: Drill, tries: Tries) = drill.solved - tries.assisted >= 3
+
+/** Why the last move of `line` missed the goal. `reply` is the engine's best answer, if the game goes on. */
+fun endgameMistake(goal: String, line: List<String>, reply: String?, pv: List<String> = emptyList()): String {
+    val board = boardOf(line)
+    val san = sanOf(line).last()
+    if (board.isStaleMate) return "$san is stalemate: his king is not in check but has no legal move, so it's only a draw."
+    if (board.isRepetition) return "$san repeats the position for the third time, which is a draw."
+    if (board.isInsufficientMaterial) return "$san leaves too little material for anyone to mate."
+    if (board.halfMoveCounter >= 100) return "$san runs into the fifty-move rule, which is a draw."
+    val lost = if (goal == "draw") "no longer sees you holding the draw" else "no longer sees you winning this cleanly"
+    if (reply == null || board.legalMoves().none { it.toString() == reply }) return "After $san the engine $lost."
+    val next = line + reply
+    val answer = sanOf(next).last()
+    if (boardOf(next).isMated) return "$san allows $answer, which is checkmate."
+    hanging(board)?.let { return "$san leaves your ${it.first} on ${it.second.name.lowercase()} able to be won. His best reply is $answer." }
+    motifs(next).firstOrNull()?.let { return "$san allows $answer, which ${it.second}." }
+    val move = board.legalMoves().first { it.toString() == reply }
+    if (isCapture(board, move)) {
+        val taken = board.getPiece(move.to)
+        return "$san lets him play $answer, taking your ${if (taken.name == "NONE") "pawn" else taken.pieceType.name.lowercase()}."
+    }
+    val after = boardOf(next)
+    // Direct opposition: kings two squares apart in a straight line, with you to move.
+    val mine = after.getKingSquare(after.sideToMove).ordinal
+    val his = after.getKingSquare(after.sideToMove.flip()).ordinal
+    val files = kotlin.math.abs(mine % 8 - his % 8)
+    val ranks = kotlin.math.abs(mine / 8 - his / 8)
+    if (goal != "draw" && (files == 0 && ranks == 2 || ranks == 0 && files == 2))
+        return "After $san, $answer takes the opposition: it's your move and your king has to give way."
+    // Otherwise, see whether the engine's own line takes one of your pieces for nothing.
+    runCatching {
+        val replay = boardOf(line)
+        for ((i, uci) in pv.take(8).withIndex()) {
+            val step = replay.legalMoves().first { it.toString() == uci }
+            val taken = replay.getPiece(step.to)
+            replay.doMove(step)
+            if (i % 2 == 0 && taken.name != "NONE" && see(replay, step.to) == 0)
+                return "After $san, his best reply is $answer, and in the engine's line you lose your ${taken.pieceType.name.lowercase()}."
+        }
+    }
+    return "After $san, his best reply is $answer and the engine $lost."
+}

@@ -38,6 +38,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
     var failed by remember { mutableStateOf(false) }
     var mood by remember { mutableStateOf(Mood.CALM) }
     var labels by remember { mutableStateOf(listOf<String>()) }
+    var voice by remember { mutableStateOf(Voice()) }
     val board = boardOf(moves)
     val over = isOver(board) || moves.size >= 300
 
@@ -58,10 +59,17 @@ fun ArenaScreen(onMenu: () -> Unit) {
                     else engine.think(moves, strengthFor(strengths[rival]))
                 val next = moves + chosen
                 // White's view of the new position.
-                val value = terminalScore(boardOf(next)) ?: engine.top(next).first().score * if (next.size % 2 == 0) 1 else -1
+                // Her opponent's best answer comes from the same cached search as the evaluation.
+                val terminal = terminalScore(boardOf(next))
+                val reply = if (terminal == null) engine.top(next).first() else null
+                val value = terminal ?: reply!!.score * if (next.size % 2 == 0) 1 else -1
                 val mine = value * if (moves.size % 2 == 0) 1 else -1
-                Triple(chosen, value, rate(next, options, mine) to
-                    (if (tinaTurn) tinaExplains(moves, chosen, options) else null))
+                val label = rate(next, options, mine)
+                val forTina = if (tinaTurn) mine else -mine
+                val words = if (tinaTurn) tinaExplains(moves, chosen, options, label, reply, forTina, voice)
+                    else tinaSpots(moves, chosen, label, voice)
+                // The move is named, so an older comment is never read as being about the current position.
+                Triple(chosen, value, label to words?.let { "${sanOf(next).last()}: $it" })
             }
             val (move, after, told) = result
             val sign = if (tinaWhite) 1 else -1
@@ -83,7 +91,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
         catch (e: Exception) { failed = true; running = false }
     }
 
-    fun restart() { running = false; steps = 0; moves = emptyList(); labels = emptyList(); mood = Mood.CALM; score = 0; says = "Fresh board. Let's go again." }
+    fun restart() { running = false; steps = 0; moves = emptyList(); labels = emptyList(); mood = Mood.CALM; score = 0; voice = Voice(); says = "Fresh board. Let's go again." }
     val white = if (tinaWhite) "Chery Tina" else "Stockfish"
     val black = if (tinaWhite) "Stockfish" else "Chery Tina"
     val result = if (board.isMated) (if (moves.size % 2 == 1) "1-0" else "0-1") else "1/2-1/2"

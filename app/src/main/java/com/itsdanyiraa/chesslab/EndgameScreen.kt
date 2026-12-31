@@ -23,12 +23,17 @@ fun EndgameScreen(onMenu: () -> Unit) {
     val engine = remember { Engine(context.applicationInfo.nativeLibraryDir) }
     DisposableEffect(Unit) { onDispose { engine.close() } }
     var drills by remember { mutableStateOf(exercises.indices.map { drill(prefs.getString("endgame$it", null)) }) }
+    var extra by remember { mutableStateOf(exercises.indices.map { tries(prefs.getString("endgameTries$it", null)) }) }
     var open by remember { mutableStateOf<Int?>(null) }
     val list = rememberScrollState()
 
     fun save(i: Int, value: Drill) {
         prefs.edit().putString("endgame$i", value.encode()).apply()
         drills = drills.toMutableList().also { it[i] = value }
+    }
+    fun note(i: Int, value: Tries) {
+        prefs.edit().putString("endgameTries$i", value.encode()).apply()
+        extra = extra.toMutableList().also { it[i] = value }
     }
 
     val index = open
@@ -40,7 +45,7 @@ fun EndgameScreen(onMenu: () -> Unit) {
             val wins = drills.sumOf { it.solved }
             val solvedOnes = drills.filter { it.first > 0 }
             Text("$tries attempts · $wins solved" + (if (tries >= 5) " (${wins * 100 / tries}%)" else "") +
-                " · ${drills.sumOf { (it.attempts - 1).coerceAtLeast(0) }} retries" +
+                " · ${extra.sumOf { it.misses }} incorrect moves · ${extra.sumOf { it.retries }} retries" +
                 if (solvedOnes.isEmpty()) "" else " · %.1f attempts to first solve".format(solvedOnes.map { it.first }.average()))
             Button(onClick = { open = nextExercise(drills) }) { Text("Recommended: ${exercises[nextExercise(drills)].category}") }
             exercises.forEachIndexed { i, e ->
@@ -48,7 +53,7 @@ fun EndgameScreen(onMenu: () -> Unit) {
                 Card(onClick = { open = i }, Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Column(Modifier.padding(12.dp)) {
                         Text("${i + 1}. ${e.category}")
-                        Text(if (d.solved >= 3) "Mastered" else if (d.attempts == 0) "Not tried" else "${d.solved} of ${d.attempts} solved",
+                        Text(if (mastered(d, extra[i])) "Mastered" else if (d.attempts == 0) "Not tried" else "${d.solved} of ${d.attempts} solved",
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -64,6 +69,8 @@ fun EndgameScreen(onMenu: () -> Unit) {
     var done by remember(index) { mutableStateOf(false) }
     var thinking by remember(index) { mutableStateOf(false) }
     var says by remember(index) { mutableStateOf(exercise.intro) }
+    // Wrong moves in a row from the same position, to offer a way out.
+    var stuck by remember(index) { mutableStateOf(0 to 0) }
     val board = boardOf(line)
     androidx.activity.compose.BackHandler { open = null }
     LaunchedEffect(line, done) {
@@ -82,9 +89,17 @@ fun EndgameScreen(onMenu: () -> Unit) {
             val made = line.last()
             val reason = why(line.dropLast(1), made).firstOrNull()
             when (result) {
-                true -> { done = true; save(index, drills[index].won()); says = "Solved! That's exactly the technique." }
-                false -> { done = true; says = if (isOver(board) && !board.isMated) "That's a draw, and you wanted more. Check his free squares first. Try again."
-                    else "That move lets the ${if (exercise.goal == "draw") "draw" else "win"} slip. Have another look, then try again." }
+                true -> { done = true; save(index, drills[index].won()); note(index, extra[index].solved()); says = "Solved! That's exactly the technique." }
+                false -> {
+                    note(index, extra[index].missed())
+                    stuck = line.size to if (stuck.first == line.size) stuck.second + 1 else 1
+                    says = endgameMistake(exercise.goal, line, reply?.move, reply?.pv.orEmpty()) + " I'll take it back."
+                    delay(1800)
+                    says = says.removeSuffix(" I'll take it back.") + " Try another move." +
+                        if (stuck.second >= 3) " Still stuck? Tap Hint, or Start over." else ""
+                    // Only the wrong move goes; everything before it stays.
+                    line = line.dropLast(1)
+                }
                 null -> {
                     says = if (reason != null) "Good. That $reason." else listOf("Good, keep the grip.", "Still on track.", "Yes. Now what's his best try?")[line.size / 2 % 3]
                     delay(500)
@@ -92,13 +107,14 @@ fun EndgameScreen(onMenu: () -> Unit) {
                 }
             }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: Exception) { says = "I couldn't check that move. Go back and try again." }
+        catch (e: Exception) { says = "I couldn't check that move, so I've taken it back. If it happens again, reopen the exercise."; line = line.dropLast(1) }
         finally { thinking = false }
     }
 
     var promotions by remember(line) { mutableStateOf<List<Move>>(emptyList()) }
     fun play(uci: String) {
-        if (line.size == 1) save(index, drills[index].started())
+        if (line.size == 1 && !extra[index].running) save(index, drills[index].started())
+        note(index, extra[index].moved())
         line = line + uci
     }
     fun attempt(a: Square, b: Square?): Boolean {
@@ -124,7 +140,7 @@ fun EndgameScreen(onMenu: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) { Portrait(72); Text(says, Modifier.padding(start = 8.dp)) }
             Row {
                 TextButton(onClick = { says = exercise.hint }) { Text("Hint") }
-                TextButton(enabled = !thinking, onClick = { line = listOf(start); done = false; says = "Again. Take your time." }) { Text("Try again") }
+                TextButton(enabled = !thinking, onClick = { line = listOf(start); done = false; stuck = 0 to 0; note(index, extra[index].restarted()); says = "Again. Take your time." }) { Text("Start over") }
                 TextButton(onClick = { open = null }) { Text("All exercises") }
             }
         }

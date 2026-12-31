@@ -13,9 +13,10 @@ fun boardOf(moves: List<String>): Board = Board().also { b ->
 }
 
 fun sanOf(moves: List<String>): List<String> {
-    val board = Board()
-    val list = MoveList()
-    moves.forEach { uci ->
+    val custom = moves.firstOrNull()?.startsWith("fen:") == true
+    val board = boardOf(if (custom) moves.take(1) else emptyList())
+    val list = if (custom) MoveList(moves.first().removePrefix("fen:")) else MoveList()
+    moves.drop(if (custom) 1 else 0).forEach { uci ->
         val move: Move = board.legalMoves().first { it.toString() == uci }
         list.add(move)
         board.doMove(move)
