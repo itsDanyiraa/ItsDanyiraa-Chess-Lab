@@ -97,7 +97,7 @@ fun EndgameScreen(onMenu: () -> Unit) {
         if (line.size == 1) save(index, drills[index].started())
         line = line + uci
     }
-    fun attempt(a: Square, b: Square): Boolean {
+    fun attempt(a: Square, b: Square?): Boolean {
         val found = legal.filter { it.from == a && it.to == b }
         if (found.size > 1) promotions = found else if (found.size == 1) play(found[0].toString())
         return found.size == 1
