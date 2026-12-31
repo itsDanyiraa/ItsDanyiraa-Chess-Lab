@@ -214,7 +214,8 @@ fun Studio(game: Record, onBack: () -> Unit) {
                         Text("Tap an idea to try it", style = MaterialTheme.typography.labelMedium)
                         ideas.filter { it.move.isNotEmpty() }.forEach {
                             TextButton(onClick = { play(it.move) }) {
-                                Text("${sanOf(line + it.move).last()}   ${evalText(whiteView(it.score, line.size))}")
+                                Text("${sanOf(line + it.move).last()}   ${evalText(whiteView(it.score, line.size))}" +
+                                    if (it == ideas.first()) "  · top move" else "  · " + weaker(line, ideas.first().move, it.move, ideas.first().score - it.score))
                             }
                         }
                     }
@@ -271,7 +272,21 @@ private fun Summary(game: Record, plies: List<Ply>, side: Int, category: String,
     val gap = (scores[0] - scores[1]).toInt()
     Text(if (gap == 0) "Accuracy was about level." else "${if (gap > 0) "White" else "Black"} played more accurately, by ${kotlin.math.abs(gap)} points.")
     Text("Result ${game.result} · ${opening(game.moves)}")
-    Text("Important moments", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
+    val you = if (game.white == "Chery Tina") 1 else 0
+    val learn = remember(game, plies) { lessons(game.moves, plies, you) }
+    Text("Tina's lessons", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
+    if (learn.isEmpty()) Text("No costly mistake to work on in this one. Nicely done.")
+    learn.forEach { (i, text) ->
+        Card(onClick = { onJump(i) }, Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Text("Move ${i / 2 + 1}. $text", Modifier.padding(12.dp))
+        }
+    }
+    Text("Game highlights", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
+    listOf(0 to "White", 1 to "Black").forEach { (c, name) ->
+        val tactic = remember(game, plies) { tacticalHighlight(game.moves, plies, c) }
+        if (tactic != null) TextButton(onClick = { onJump(tactic) }) {
+            Text("$name · Best tactic: ${tactic / 2 + 1}${if (tactic % 2 == 0) "." else "..."} ${sans[tactic]}") }
+    }
     listOf(0 to "White", 1 to "Black").forEach { (c, name) ->
         moments(plies, c).filter { c == 0 || it.first != "Turning point" }.forEach { (title, i) ->
             TextButton(onClick = { onJump(i) }) { Text("$name · $title: ${i / 2 + 1}${if (i % 2 == 0) "." else "..."} ${sans[i]}") }

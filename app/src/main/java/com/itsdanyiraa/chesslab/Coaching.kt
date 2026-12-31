@@ -144,3 +144,32 @@ fun decodeAnalysis(moves: List<String>, text: String): List<Ply>? = runCatching 
         Ply(if (p[0] == "Miss") "Missed Win" else p[0], p[1], p[2].toInt(), p[3].toInt(), words(p[4]), p[5], words(p[6]))
     }
 }.getOrNull()
+
+private val habitAdvice = mapOf("fork" to "forks", "pin" to "pins", "skewer" to "skewers")
+
+/** Up to three of one colour's costliest mistakes, each a different kind: ply index to lesson. */
+fun lessons(moves: List<String>, plies: List<Ply>, colour: Int): List<Pair<Int, String>> =
+    plies.indices.filter { it % 2 == colour && plies[it].label in badLabels }
+        .sortedByDescending { winChance(plies[it].before) - winChance(plies[it].after) }
+        .map { it to advise(moves.take(it + 1), plies[it]) }
+        .distinctBy { it.second.theme ?: "move ${it.first}" }.take(3)
+        .map { (i, advice) ->
+            val kind = advice.theme?.removePrefix("missed ")
+            val learn = focus[advice.theme] ?: focus[kind]
+                ?: habitAdvice[kind]?.let { "Before each move, look for $it on both sides." }
+                ?: "Compare at least two candidate moves before choosing."
+            i to "You played ${sanOf(moves.take(i + 1)).last()}. ${advice.text}\nTake away: $learn"
+        }
+
+/** A strong move of this colour with a tactic verified on the board. */
+fun tacticalHighlight(moves: List<String>, plies: List<Ply>, colour: Int): Int? = plies.indices.firstOrNull {
+    it % 2 == colour && plies[it].label !in badLabels && motifs(moves.take(it + 1)).isNotEmpty()
+}
+
+/** Why a candidate is weaker than the best one, using only the engine gap and board facts. */
+fun weaker(line: List<String>, best: String, other: String, gap: Int): String {
+    if (gap < 30) return "about as good"
+    val missing = why(line, best) - why(line, other).toSet()
+    val amount = if (gap > 5000) "far weaker" else "weaker by %.1f".format(gap / 100.0)
+    return amount + if (missing.isEmpty()) "" else "; unlike the top move, it misses this: the top move ${missing.first()}"
+}

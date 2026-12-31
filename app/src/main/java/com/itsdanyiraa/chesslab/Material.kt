@@ -60,6 +60,12 @@ fun remark(habits: Set<String>, moves: List<String>, turn: Int): Pair<String, St
     if (moves.isEmpty()) return null
     val last = moves.last()
     val san = sanOf(moves).last()
+    val name = if (moves.size in 5..10) opening(moves) else "Not recognised"
+    if ("opening:$name" in habits) {
+        val lines = listOf("Going for the $name again? I remember how you like to develop.", "Ah, the $name. We've been here before.",
+            "Your old friend, the $name. All right, show me.")
+        return "opening:$name" to lines[turn % lines.size]
+    }
     val key = when {
         san == "O-O" -> "castles short"
         san == "O-O-O" -> "castles long"

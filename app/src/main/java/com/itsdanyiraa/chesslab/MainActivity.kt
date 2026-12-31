@@ -398,13 +398,22 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
                 Text("${i + 1}. ${sanOf(moves + tip.move).last()}  $value")
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(enabled = moves.isNotEmpty(), onClick = {
+        var askUndo by remember { mutableStateOf(false) }
+        val undo: () -> Unit = {
                 val count = if (ai && !aiTurn && moves.size >= 2) 2 else 1
                 redo = if (ai) "" else (words(redo) + moves.last()).joinToString(" ")
                 unrate(); queue = emptyList(); history = moves.dropLast(count).joinToString(" "); resigned = ""; eval = ""
                 marks = labels.filterKeys { it < moves.size - count }.entries.joinToString(";") { "${it.key}=${it.value}" }
                 prefs.edit().putString("marks", marks).apply(); clear()
+        }
+        if (askUndo) AlertDialog(onDismissRequest = { askUndo = false },
+            title = { Text("Undo this move?") },
+            text = { Text("This game will become unrated. Look back shows earlier positions without that.") },
+            confirmButton = { TextButton(onClick = { askUndo = false; undo() }) { Text("Undo, unrated") } },
+            dismissButton = { TextButton(onClick = { askUndo = false }) { Text("Cancel") } })
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(enabled = moves.isNotEmpty(), onClick = {
+                if (ai && prefs.getBoolean("adaptiveGame", false)) askUndo = true else undo()
             }) { Text("Undo") }
             TextButton(enabled = !ai && redo.isNotEmpty(), onClick = {
                 history = (moves + words(redo).last()).joinToString(" ")
