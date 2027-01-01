@@ -3,7 +3,8 @@ package com.itsdanyiraa.chesslab
 import com.github.bhlangonijr.chesslib.Square
 
 /** One thing to show: the position it belongs to and the arrows ("e2e4") or circles ("e4") on it. */
-data class Step(val title: String, val san: String, val moves: List<String>, val marks: List<String>, val colour: Long)
+data class Step(val title: String, val san: String, val moves: List<String>, val marks: List<String>, val colour: Long,
+    val follow: List<String> = emptyList())
 
 private fun at(s: Square) = s.name.lowercase()
 
@@ -41,12 +42,14 @@ fun steps(line: List<String>, label: String, best: String, reply: String): List<
     }
     if (reply.isNotEmpty() && legal(line, reply)) {
         val san = sanOf(line + reply).last()
-        found.add(Step("Threat: $san", san, line, (listOf(reply.take(4)) + targets(line + reply)), 0xD0E53935))
+        val then = (targets(line + reply) + listOfNotNull(discoveredArrow(line + reply))).distinct()
+        found.add(Step("Threat: $san", san, line, listOf(reply.take(4)) + then, 0xD0E53935, then))
     }
     val past = line.dropLast(1)
     if (best.isNotEmpty() && best != line.last() && legal(past, best)) {
         val san = sanOf(past + best).last()
-        found.add(Step("Better: $san", san, past, listOf(best.take(4)) + targets(past + best), 0xD09B4DFF))
+        val then = (targets(past + best) + listOfNotNull(discoveredArrow(past + best))).distinct()
+        found.add(Step("Better: $san", san, past, listOf(best.take(4)) + then, 0xD09B4DFF, then))
     }
     return found
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.7.2
+- Coaching: during a game against her, Tina connects what just happened to your saved games (loose pieces, repeated knight moves, knights on the rim, missed free pieces). Each needs three earlier games, and she speaks only after the fact.
+- Engines: a move that only goes back and forth is replaced when the engine rates another at least as highly. Perpetual checks and repetitions that save a worse game are kept. Applies to Engine vs Engine and to Tina at 1320 and above.
+- A knight or bishop that returned home no longer counts as a new piece.
+- Analysis arrows: the recommended move, and the attack it would open, are shown together in separate colours. Arrows for the current position are hidden while an earlier one is displayed.
+- Arena arrows: drawn for the squares Tina names, plus a separate colour for the reply she expects.
+- Attribution: analysis text, Summary and Tina's lessons say "You", "I" or the engine's name according to who moved, and include Tina's own mistakes.
+
 ## 3.2.0
 ### Tina's Arena
 - Tina says what she did, why, and what to watch for, using checks on the board and the engine lines already computed.

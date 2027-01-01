@@ -69,9 +69,10 @@ fun ArenaScreen(onMenu: () -> Unit) {
             var reaction: Reaction? = null
             val result = withContext(Dispatchers.IO) {
                 val options = engine.top(moves)
-                val chosen = if (tinaTurn) tinaPick(options, moves, engine.think(moves, strengthFor(strengths[tina]), guardWing(known)),
+                val picked = if (tinaTurn) tinaPick(options, moves, engine.think(moves, strengthFor(strengths[tina]), guardWing(known)),
                     known.any { it.name == "early exchanges" })
                     else engine.think(moves, strengthFor(target))
+                val chosen = engine.steady(moves, picked)
                 val next = moves + chosen
                 // White's view of the new position.
                 // Her opponent's best answer comes from the same cached search as the evaluation.
@@ -91,16 +92,19 @@ fun ArenaScreen(onMenu: () -> Unit) {
             }
             val (move, after, told) = result
             var announced = false
+            var shownArrows: List<Mark> = emptyList()
             if ((moves.size % 2 == 0) == tinaWhite) {
                 val drawn = marks(moves, move)
                 if (worthShowing(moves, move, drawn, moves.size - lastShown)) {
-                    val likely = withContext(Dispatchers.IO) {
-                        if (isOver(boardOf(moves + move))) "" else predict(moves + move, engine.top(moves + move).first().move, moves.size / 2)
+                    val answer = withContext(Dispatchers.IO) {
+                        if (isOver(boardOf(moves + move))) "" else engine.top(moves + move).first().move
                     }
+                    val likely = if (answer.isEmpty()) "" else predict(moves + move, answer, moves.size / 2)
                     val words = preview(moves, move, drawn) + likely
                     says = words
                     mood = Mood.FOCUSED
-                    shownMarks = moves to drawn
+                    // The reply she mentions gets its own colour, so it is not mistaken for advice.
+                    shownMarks = moves to (if (likely.isEmpty()) drawn else drawn + Mark(answer.take(4), Kind.EXPECTED))
                     delay((1500L + words.length * 30L).coerceAtMost(6000L))
                     lastShown = moves.size
                     announced = true
@@ -116,6 +120,13 @@ fun ArenaScreen(onMenu: () -> Unit) {
                 val (face, exclaim) = tinaFeels(mood, told.first, tinaTurn, score * sign, after * sign, position.isKingAttacked)
                 mood = face
                 val text = listOfNotNull(exclaim, told.second).joinToString(" ")
+                told.second?.let { note ->
+                    val words = note.substringAfter(": ")
+                    // A later idea is drawn only when she names it.
+                    val plan = withContext(Dispatchers.IO) { engine.top(moves) }.firstOrNull { it.move == move }?.pv?.takeIf { it.size >= 3 }
+                        ?.let { pv -> pv[2].takeIf { runCatching { sanOf(moves + pv.take(3)).last() in words }.getOrDefault(false) } }
+                    shownArrows = spokenArrows(moves, move, words, plan)
+                }
                 if (text.isNotEmpty()) says = text
                 else if (announced) says = listOf("There it is.", "Done. Let's see the reply.", "That's the one.")[next.size / 2 % 3]
             }
@@ -129,6 +140,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
                 mood = it.mood
                 threats = next to it.arrows
             }
+            if (reaction == null && shownArrows.size > 1) threats = next to shownArrows
             score = after
             labels = labels + told.first
             moves = next

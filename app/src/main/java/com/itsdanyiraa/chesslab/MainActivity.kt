@@ -93,6 +93,8 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
         (if (ai) memory(since(loadGames(context), prefs.getLong("memorySince", 0))) ?: "Good luck!" else "Good luck!")) }
     val known = remember { if (ai) habits(since(loadGames(context), prefs.getLong("memorySince", 0))).map { it.key }.toSet() else emptySet() }
     val mentioned = remember { mutableSetOf<String>() }
+    val earlierSlips = remember { pastSlips(if (ai) since(loadGames(context), prefs.getLong("memorySince", 0)) else emptyList()) }
+    val recalled = remember { mutableSetOf<String>() }
     val tina = remember { Persona() }
     val voice = remember { Voice() }
     LaunchedEffect(history) { inbox.moved(history.split(" ").count { it.isNotEmpty() }) }
@@ -103,6 +105,13 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
             remark(known, line, (System.currentTimeMillis() / 1000 % 97).toInt())?.let { (key, text) ->
                 if (mentioned.add(key)) inbox.post(text, true)
             }
+    }
+    // Links what just happened to your saved games: each habit once, three a game at most.
+    LaunchedEffect(history) {
+        val line = history.split(" ").filter { it.isNotEmpty() }
+        if (ai && recalled.size < 3) pastRemark(line, white, earlierSlips, line.size / 2)?.let { (key, text) ->
+            if (recalled.add(key)) inbox.post(text, true)
+        }
     }
     val sounds = remember { Sounds(context) }
     DisposableEffect(Unit) { onDispose { sounds.release() } }
@@ -186,7 +195,10 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
                 val whiteScore = after.score * if (moves.size % 2 == 0) 1 else -1
                 eval = if (kotlin.math.abs(whiteScore) > 9000) "forced mate" else "%+.2f".format(whiteScore / 100.0)
             }
-            val reply = withContext(Dispatchers.IO) { engine.think(moves, power, wing) }
+            val reply = withContext(Dispatchers.IO) {
+                val picked = engine.think(moves, power, wing)
+                if (power.slack == 0) engine.steady(moves, picked) else picked
+            }
             kotlinx.coroutines.delay(600L + (0L..600L).random() + minOf(legal.size, 40) * 8L)
             val next = boardOf(moves + reply)
             val yours = if (moves.isEmpty()) 0 else -withContext(Dispatchers.IO) { engine.analyse(moves) }.score

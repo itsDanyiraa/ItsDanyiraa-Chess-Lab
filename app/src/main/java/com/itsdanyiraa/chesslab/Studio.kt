@@ -115,8 +115,9 @@ fun Studio(game: Record, onBack: () -> Unit) {
         return found.size == 1
     }
 
-    val mine = (if ((line.size - 1) % 2 == 0) game.white else game.black) != "Chery Tina"
-    val advice = current?.let { advise(line, it, mine) }
+    // A move tried here is yours; otherwise it belongs to whoever had that colour in the saved game.
+    val owner = if (tried.isNotEmpty()) "You" else if ((line.size - 1) % 2 == 0) game.white else game.black
+    val advice = current?.let { advise(line, it, owner) }
     val text = when {
         failed -> "I couldn't analyse this one, so I won't guess."
         line.isEmpty() -> "Step through the game, or move a piece to try your own idea."
@@ -137,7 +138,8 @@ fun Studio(game: Record, onBack: () -> Unit) {
         else current?.let { steps(line, it.label, it.best, it.reply) }.orEmpty()
     // Start on the move her words name.
     var chosen by remember(line, explained.size) {
-        mutableStateOf(explained.indexOfFirst { text.contains(it.san) }.let { if (it < 0) 0 else it })
+        val named = explained.indexOfFirst { it.title.startsWith("Better") && text.contains("${it.san} was") }
+        mutableStateOf(if (named >= 0) named else explained.indexOfFirst { text.contains(it.san) }.coerceAtLeast(0))
     }
     val step = explained.getOrNull(chosen)
     val boardArea: @Composable (Modifier) -> Unit = { size ->
@@ -152,8 +154,12 @@ fun Studio(game: Record, onBack: () -> Unit) {
                 onDrop = { a, b -> attempt(a, b) }) { cell, _, moving ->
                 val reveal = discoveredArrow(line)
                 val arrows = (if (tab == 1) ideas.map { it.move } else emptyList()) + listOfNotNull(reveal)
-                if (!moving && arrows.isNotEmpty()) ArrowCanvas(arrows, turned, Modifier.size(cell * 8))
-                if (!moving && step != null) MarkLayer(step.marks, turned, Color(step.colour), Modifier.size(cell * 8))
+                // These belong to the position after the move, so hide them while an earlier one is shown.
+                if (!moving && arrows.isNotEmpty() && shownLine == line) ArrowCanvas(arrows, turned, Modifier.size(cell * 8))
+                if (!moving && step != null) {
+                    MarkLayer(step.marks - step.follow.toSet(), turned, Color(step.colour), Modifier.size(cell * 8))
+                    MarkLayer(step.follow, turned, Color(0xD0FFC107), Modifier.size(cell * 8))
+                }
             }
         }
         if (explained.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())) {
@@ -162,6 +168,9 @@ fun Studio(game: Record, onBack: () -> Unit) {
             }
             TextButton(onClick = { chosen = -1 }) { Text("Position") }
         }
+        if (step != null && step.follow.isNotEmpty()) Text(
+            (if (step.title.startsWith("Better")) "Purple: the recommended move" else "Red: the expected reply") + " · Amber: what it would then attack",
+            style = MaterialTheme.typography.labelSmall)
         if (step != null && step.moves != line) Text("Showing the position before the move",
             style = MaterialTheme.typography.labelSmall)
         }
@@ -192,7 +201,7 @@ fun Studio(game: Record, onBack: () -> Unit) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     Coach(if (tab == 2) Mood.FOCUSED else mood,
                         if (tab != 2) text else if (plies.size < game.moves.size) "Still analysing. Your summary is nearly ready."
-                        else insight(game.moves, plies, side))
+                        else insight(game.moves, plies, side, if (side == 0) game.white else game.black))
                     if (tab == 0) {
                         val sans = remember(game) { sanOf(game.moves) }
                         sans.indices.chunked(2).forEach { pair ->
@@ -285,15 +294,22 @@ private fun Summary(game: Record, plies: List<Ply>, side: Int, category: String,
     val gap = (scores[0] - scores[1]).toInt()
     Text(if (gap == 0) "Accuracy was about level." else "${if (gap > 0) "White" else "Black"} played more accurately, by ${kotlin.math.abs(gap)} points.")
     Text("Result ${game.result} · ${opening(game.moves)}")
-    val you = if (game.white == "Chery Tina") 1 else 0
-    val learn = remember(game, plies) { lessons(game.moves, plies, you) }
+    // Every lesson names its owner: yours and Tina's own, or both sides when you did not play.
+    val names = listOf(game.white, game.black)
     Text("Tina's lessons", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
-    if (learn.isEmpty()) Text("No costly mistake to work on in this one. Nicely done.")
-    learn.forEach { (i, text) ->
-        Card(onClick = { onJump(i) }, Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Text("Move ${i / 2 + 1}. $text", Modifier.padding(12.dp))
+    names.indices.filter { "You" !in names || names[it] == "You" || names[it] == "Chery Tina" }
+        .sortedBy { if (names[it] == "You") 0 else 1 }.forEach { c ->
+            val name = names[c]
+            val learn = remember(game, plies, c) { lessons(game.moves, plies, c, name) }
+            Text(if (name == "You") "For you" else if (name == "Chery Tina") "My own mistakes" else "$name's mistakes",
+                style = MaterialTheme.typography.titleSmall)
+            if (learn.isEmpty()) Text("No costly mistake here.")
+            learn.forEach { (i, text) ->
+                Card(onClick = { onJump(i) }, Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Text("Move ${i / 2 + 1}. $text", Modifier.padding(12.dp))
+                }
+            }
         }
-    }
     Text("Game highlights", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
     listOf(0 to "White", 1 to "Black").forEach { (c, name) ->
         val tactic = remember(game, plies) { tacticalHighlight(game.moves, plies, c) }

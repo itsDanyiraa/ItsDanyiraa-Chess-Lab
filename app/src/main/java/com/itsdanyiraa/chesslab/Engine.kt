@@ -81,6 +81,11 @@ class Engine(private val dir: String) {
         return pickWeak(moves, lines, level.slack) { wary(it, moves, wing) }
     }
 
+    /** See [steadied]. Costs a search only when the move really does go back on itself. */
+    @Synchronized
+    fun steady(moves: List<String>, chosen: String): String =
+        steadied(moves, chosen, top(moves)) { -top(moves + it).first().score }
+
     private val cache = HashMap<String, List<Line>>()
 
     /** Full-strength top lines, cached so a position is only searched once. */

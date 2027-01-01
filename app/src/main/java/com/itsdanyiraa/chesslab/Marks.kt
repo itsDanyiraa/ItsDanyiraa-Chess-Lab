@@ -3,7 +3,7 @@ package com.itsdanyiraa.chesslab
 import com.github.bhlangonijr.chesslib.Board
 import com.github.bhlangonijr.chesslib.Square
 
-enum class Kind { MOVE, THREAT, GUARD, PLAN }
+enum class Kind { MOVE, THREAT, GUARD, PLAN, EXPECTED }
 data class Mark(val uci: String, val kind: Kind, val note: String = "")
 
 private val all = Square.entries.filter { it.name != "NONE" }

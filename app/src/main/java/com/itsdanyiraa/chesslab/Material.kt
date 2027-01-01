@@ -50,7 +50,8 @@ fun why(past: List<String>, uci: String): List<String> = runCatching {
     }
     if (moved.pieceType.name == "KING" && kotlin.math.abs(move.from.ordinal % 8 - move.to.ordinal % 8) == 2)
         found.add("castles the king to safety")
-    else if (past.size < 20 && moved.pieceType.name in listOf("KNIGHT", "BISHOP") && move.from.name.last() in "18")
+    else if (past.size < 20 && moved.pieceType.name in listOf("KNIGHT", "BISHOP") && move.from.name.last() in "18" &&
+        past.none { it.substring(2, 4) == uci.substring(0, 2) })
         found.add("brings a new piece into play")
     found.take(2)
 }.getOrDefault(emptyList())

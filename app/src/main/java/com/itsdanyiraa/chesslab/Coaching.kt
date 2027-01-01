@@ -43,21 +43,32 @@ private fun abandoned(moves: List<String>): String? {
 
 private fun pick(n: Int, vararg lines: String) = lines[n % lines.size]
 
+private const val TINA = "Chery Tina"
+
+/** Rewrites "your" so that it always points at whoever made the move. */
+private fun voiced(text: String, owner: String) = if (owner == "You") text else {
+    val word = if (owner == TINA) "my" else "their"
+    text.replace(Regex("\\byour\\b"), word).replace(Regex("\\bYour\\b"), word.replaceFirstChar { it.uppercase() })
+}
+
 /** `moves` ends with the move being discussed. `mine` is false for the opponent's moves. */
-fun advise(moves: List<String>, ply: Ply, mine: Boolean = true): Advice {
+fun advise(moves: List<String>, ply: Ply, owner: String = "You"): Advice {
     val n = moves.size
     val past = moves.dropLast(1)
     val san = sanOf(moves).last()
     val after = boardOf(moves)
-    val who = if (mine) "you" else "the mover"
-    if (after.isMated) return Advice(null, "$san is checkmate. " + pick(n, "Nothing left to answer it.", "The king has no way out."))
+    val tina = owner == TINA
+    val ends = if (owner == "You") "you end up" else if (tina) "I end up" else "$owner ends up"
+    fun said(theme: String?, text: String) = Advice(theme, voiced(text, owner))
+    if (after.isMated) return said(null, "$san is checkmate. " + pick(n, "Nothing left to answer it.", "The king has no way out."))
     val best = if (ply.best.isEmpty()) "" else sanOf(past + ply.best).last()
     if (ply.label in badLabels) {
-        val open = pick(n, "Oh, careful.", "Hmm, let's look at this one.", "This is worth learning from.", "Wait a moment.")
+        val open = if (tina) pick(n, "That was my mistake.", "I got this one wrong.", "This one is on me.", "I have to own this.")
+            else pick(n, "Oh, careful.", "Hmm, let's look at this one.", "This is worth learning from.", "Wait a moment.")
         val reasons = if (ply.best.isNotEmpty() && ply.best != moves.last()) why(past, ply.best) else emptyList()
         val tail = if (best.isEmpty() || ply.best == moves.last()) "" else
             " $best was stronger" + if (reasons.isEmpty()) "." else ": it ${reasons.joinToString(" and ")}."
-        fun say(theme: String?, reason: String) = Advice(theme, "$open $reason$tail")
+        fun say(theme: String?, reason: String) = said(theme, "$open $reason$tail")
         if (ply.after < -9000) return say("mate", "$san allows a forced checkmate.")
         if (ply.before > 9000) return say("missed mate", "There was a forced checkmate here.")
         abandoned(moves)?.let { return say("defender", "That piece was protecting the $it, which can now be won.") }
@@ -69,10 +80,10 @@ fun advise(moves: List<String>, ply: Ply, mine: Boolean = true): Advice {
             val line = ply.pv.take(ply.pv.size.coerceAtMost(6) / 2 * 2)
             val white = n % 2 == 1
             val lost = material(boardOf(past), white) - material(boardOf(moves + line), white)
-            if (line.isNotEmpty() && lost >= 2) return say("material", "In the engine's line, $who ends up about $lost points of material down.")
+            if (line.isNotEmpty() && lost >= 2) return say("material", "In the engine's line, $ends about $lost points of material down.")
         }
         if (ply.best.isNotEmpty() && ply.best != moves.last()) motifs(past + ply.best).firstOrNull()?.let {
-            return say("missed " + it.first, "$best was available: it ${it.second}.").copy(text = "$open $best was available: it ${it.second}.")
+            return said("missed " + it.first, "$open $best was available: it ${it.second}.")
         }
         return say(null, pick(n, "Nothing drops at once, but the position gets harder from here.",
             "This one is subtle: it gives up some control without losing material.",
@@ -81,7 +92,13 @@ fun advise(moves: List<String>, ply: Ply, mine: Boolean = true): Advice {
             "It's playable, just less purposeful than it could be.",
             "Think about which piece was doing the least here."))
     }
-    val praise = when (ply.label) {
+    val praise = if (tina) when (ply.label) {
+        "Brilliant" -> "I sacrificed here, and it holds up."
+        "Great" -> "I'm pleased with this one: my other moves were much weaker."
+        "Book" -> "I stayed in known opening territory."
+        "Best" -> pick(n, "That was the engine's first choice, and mine.", "I found the top move here.")
+        else -> pick(n, "A sound move from me.", "I kept it solid here.")
+    } else when (ply.label) {
         "Brilliant" -> "Brilliant! A real sacrifice that holds up."
         "Great" -> "Great find. The alternatives were much weaker."
         "Book" -> pick(n, "Known opening territory.", "Straight from the opening book.")
@@ -90,7 +107,7 @@ fun advise(moves: List<String>, ply: Ply, mine: Boolean = true): Advice {
     }
     val motif = motifs(moves).firstOrNull()
     val reasons = why(past, moves.last())
-    return Advice(motif?.first, "$praise " + if (reasons.isNotEmpty()) "$san ${reasons.joinToString(" and ")}." else idea(past, moves.last()))
+    return said(motif?.first, "$praise " + if (reasons.isNotEmpty()) "$san ${reasons.joinToString(" and ")}." else idea(past, moves.last()))
 }
 
 private val focus = mapOf("defender" to "Before moving a piece, check what it is protecting.",
@@ -101,7 +118,7 @@ private val focus = mapOf("defender" to "Before moving a piece, check what it is
     "material" to "Count the whole exchange before you start it.")
 
 /** Summary for one colour (0 White, 1 Black), built only from this game's verified findings. */
-fun insight(moves: List<String>, plies: List<Ply>, colour: Int): String {
+fun insight(moves: List<String>, plies: List<Ply>, colour: Int, owner: String = "You"): String {
     val own = plies.indices.filter { it % 2 == colour }
     if (own.isEmpty()) return "No moves to discuss yet."
     val good = own.count { plies[it].label in listOf("Brilliant", "Great", "Best", "Excellent") }
@@ -110,10 +127,11 @@ fun insight(moves: List<String>, plies: List<Ply>, colour: Int): String {
     val again = themes.filterValues { it >= 2 }.maxByOrNull { it.value }
     val missed = own.count { plies[it].label == "Missed Win" }
     val main = again?.key ?: themes.maxByOrNull { it.value }?.key
-    return "Done well: $good of ${own.size} moves were excellent or better.\n" +
+    val whose = if (owner == "You") "Your game." else if (owner == TINA) "My own game." else "$owner's game."
+    return "$whose\n" + voiced("Done well: $good of ${own.size} moves were excellent or better.\n" +
         (if (again != null) "Recurring: ${again.key} problems, ${again.value} times.\n" else "No single mistake repeated.\n") +
         (if (missed > 0) "Missed chances: $missed.\n" else "") +
-        "Next focus: " + (focus[main?.removePrefix("missed ")] ?: focus[main] ?: "Take a moment for checks, captures and threats.")
+        "Next focus: " + (focus[main?.removePrefix("missed ")] ?: focus[main] ?: "Take a moment for checks, captures and threats."), owner)
 }
 
 /** Title to ply index. */
@@ -148,17 +166,19 @@ fun decodeAnalysis(moves: List<String>, text: String): List<Ply>? = runCatching 
 private val habitAdvice = mapOf("fork" to "forks", "pin" to "pins", "skewer" to "skewers")
 
 /** Up to three of one colour's costliest mistakes, each a different kind: ply index to lesson. */
-fun lessons(moves: List<String>, plies: List<Ply>, colour: Int): List<Pair<Int, String>> =
+fun lessons(moves: List<String>, plies: List<Ply>, colour: Int, owner: String = "You"): List<Pair<Int, String>> =
     plies.indices.filter { it % 2 == colour && plies[it].label in badLabels }
         .sortedByDescending { winChance(plies[it].before) - winChance(plies[it].after) }
-        .map { it to advise(moves.take(it + 1), plies[it]) }
+        .map { it to advise(moves.take(it + 1), plies[it], owner) }
         .distinctBy { it.second.theme ?: "move ${it.first}" }.take(3)
         .map { (i, advice) ->
             val kind = advice.theme?.removePrefix("missed ")
             val learn = focus[advice.theme] ?: focus[kind]
                 ?: habitAdvice[kind]?.let { "Before each move, look for $it on both sides." }
                 ?: "Compare at least two candidate moves before choosing."
-            i to "You played ${sanOf(moves.take(i + 1)).last()}. ${advice.text}\nTake away: $learn"
+            val who = if (owner == "You") "You" else if (owner == TINA) "I" else owner
+            i to "$who played ${sanOf(moves.take(i + 1)).last()}. ${advice.text}\n" +
+                (if (owner == TINA) "What I should do: " else "Take away: ") + voiced(learn, owner)
         }
 
 /** A strong move of this colour with a tactic verified on the board. */
