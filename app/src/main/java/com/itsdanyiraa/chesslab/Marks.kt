@@ -68,6 +68,15 @@ fun marks(past: List<String>, move: String): List<Mark> {
         after.squareAttackedBy(it, them) != 0L && before.squareAttackedBy(it, me) and from.bitboard == 0L }.take(1)
         .forEach { add(to, it, Kind.GUARD, "It also guards my ${type(it)} on ${it.at()}.") }
 
+    // Who protects the piece that just moved, and what an exchange there would look like.
+    val attacker = all.firstOrNull { has(it) && after.getPiece(it).pieceSide == them && after.squareAttackedBy(to, them) and it.bitboard != 0L }
+    val defender = all.firstOrNull { has(it) && after.getPiece(it).pieceSide == me && after.squareAttackedBy(to, me) and it.bitboard != 0L }
+    if (attacker != null && defender != null && safe && found.size < 3) {
+        add(defender, to, Kind.GUARD, "My ${type(defender)} on ${defender.at()} protects ${to.at()}.")
+        if (found.size < 3) add(attacker, to, Kind.PLAN,
+            "Stockfish's ${type(attacker)} on ${attacker.at()} can take there, but I can take back, so it gains nothing.")
+    }
+
     if (safe) {
         val king = after.getKingSquare(them)
         val zone = all.filter { kotlin.math.abs(it.ordinal % 8 - king.ordinal % 8) <= 1 && kotlin.math.abs(it.ordinal / 8 - king.ordinal / 8) <= 1 && it != king }

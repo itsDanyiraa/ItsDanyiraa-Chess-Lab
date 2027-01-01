@@ -8,17 +8,17 @@ data class Strength(val elo: Int, val slack: Int, val depth: Int, val limited: B
 
 fun strengthFor(rating: Int): Strength {
     if (rating >= 1320) return Strength(rating.coerceAtMost(3190), 0, 0, true, 99)
-    val points = listOf(300 to 600, 500 to 350, 700 to 220, 900 to 130, 1100 to 70, 1320 to 35)
+    val points = listOf(300 to 450, 500 to 250, 700 to 180, 900 to 120, 1100 to 80, 1320 to 40)
     val r = rating.coerceAtLeast(300)
     val (low, high) = points.zipWithNext().first { r <= it.second.first }
     val slack = low.second + (high.second - low.second) * (r - low.first) / (high.first - low.first)
-    return Strength(1320, slack, if (r < 700) 1 else if (r < 1100) 2 else 3, false,
-        if (r < 700) 1 else if (r < 1100) 2 else 3)
+    // Six plies is enough to see a simple capture and recapture.
+    return Strength(1320, slack, 6, false, if (r < 700) 1 else if (r < 1100) 2 else 3)
 }
 
 fun Level.strength() = when {
     this == Level.L12 -> Strength(elo, 0, 0, false, 99)
-    slack > 0 -> Strength(1320, slack, depth, false, mateReach(this))
+    slack > 0 -> strengthFor(elo).copy(reach = mateReach(this))
     else -> Strength(elo, 0, 0, true, 99)
 }
 

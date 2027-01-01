@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.9.0
+- Below 1320 the opponent searches deeper and favours good moves, takes free pieces and slips only sometimes.
+- Arena arrows also show a protecting piece and a possible exchange.
+- Settings screen (backup, licences), Profile button and Rivalry tab.
+
 ## 3.8.0
 - Summary headings are now Your Mistake, Tina's Mistake and Stockfish's Mistake; lessons name the actual mover.
 - Third-party notices, licence texts, Stockfish source and an in-app licences screen. The build publishes the engine's corresponding source.

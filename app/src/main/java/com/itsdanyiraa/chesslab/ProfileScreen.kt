@@ -122,7 +122,14 @@ fun ProfileScreen(onMenu: () -> Unit) {
     val rated = prefs.getInt("ratedGames", 0)
     val history = prefs.getString("ratingHistory", "")!!.split(",").mapNotNull { it.toIntOrNull() }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+    var opened by remember { mutableStateOf<Record?>(null) }
+    val scroll = rememberScrollState()
+    opened?.let { game ->
+        androidx.activity.compose.BackHandler { opened = null }
+        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 8.dp)) { Studio(game) { opened = null } }
+        return
+    }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(scroll).padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TextButton(onClick = onMenu) { Text("\u2190 Menu") }
@@ -141,7 +148,7 @@ fun ProfileScreen(onMenu: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall)
             }
             TabRow(tab, containerColor = Color.Transparent) {
-                listOf("Overview", "Trends", "Skills").forEachIndexed { i, name ->
+                listOf("Profile", "Trends", "Skills", "Rivalry").forEachIndexed { i, name ->
                     Tab(tab == i, { tab = i }, text = { Text(name) })
                 }
             }
@@ -195,6 +202,23 @@ fun ProfileScreen(onMenu: () -> Unit) {
                         }
                         Text("${p.wins} won · ${p.draws} drawn · ${p.losses} lost" +
                             (p.accuracy?.let { " · $it% accuracy" } ?: ""))
+                    }
+                }
+            }
+            if (tab == 3) {
+                val rivals = games.filter { it.white == "Chery Tina" || it.black == "Chery Tina" }.reversed()
+                if (rivals.isEmpty()) Panel("No matches yet") { Text("Finish a game against Tina to start your rivalry.") }
+                else Panel("You against Tina") { Text("${stats.wins} wins, ${stats.draws} draws, ${stats.losses} losses in ${stats.games} games") }
+                rivals.forEach { g ->
+                    val mine = if (g.white == "Chery Tina") "0-1" else "1-0"
+                    val result = if (g.result == "1/2-1/2") "Draw" else if (g.result == mine) "Won" else "Lost"
+                    Surface(onClick = { opened = g }, modifier = Modifier.fillMaxWidth(), color = card, shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("$result · ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(g.time))}",
+                                color = if (result == "Won") win else if (result == "Lost") loss else drawn)
+                            Text("${(g.moves.size + 1) / 2} moves" + (accuracy[g.time]?.let { " · ${it.toInt()}% accuracy" } ?: "") + " · Analyse \u203A",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }

@@ -81,11 +81,12 @@ fun App() {
     Box(Modifier.fillMaxSize().background(
         if (screen == "menu") Brush.verticalGradient(listOf(Night, Color(0xFF150B2B), Night))
         else Brush.verticalGradient(listOf(Color(0xFF151A3A), Color(0xFF2A1650), Color(0xFF0B0D1A))))) {
-        if (screen == "backup") BackupScreen { screen = "menu" }
+        if (screen == "backup") BackupScreen { screen = "settings" }
+        else if (screen == "settings") SettingsScreen({ screen = "menu" }, { screen = "backup" }, { screen = "licenses" })
         else if (screen == "puzzles") PuzzleScreen { screen = "menu" }
         else if (screen == "profile") ProfileScreen { screen = "menu" }
         else if (screen == "review") ReviewScreen { screen = "menu" }
-        else if (screen == "licenses") LicensesScreen { screen = "menu" }
+        else if (screen == "licenses") LicensesScreen { screen = "settings" }
         else if (screen == "arena") ArenaScreen { screen = "menu" }
         else if (screen == "endgame") EndgameScreen { screen = "menu" }
         else if (screen != "menu") GameScreen(screen == "ai", { screen = "review" }) { screen = "menu" }
@@ -106,10 +107,13 @@ fun App() {
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Column(Modifier.widthIn(max = 440.dp).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
                         Text("CT Chess Lab", style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold, color = Color.White)
                         Text("One Mind. Many Worlds.\nChery Tina Chess Lab by ItsDanyiraa Studio", style = MaterialTheme.typography.bodySmall, color = Lilac)
+                    }
+                    FilledTonalButton(onClick = { screen = "profile" }) { Text("\u265F Profile") }
                     }
                     Hero()
                     Row(Modifier.fillMaxWidth()) {
@@ -148,10 +152,8 @@ fun App() {
                         Tile("Puzzles from my mistakes", Modifier.weight(1f)) { screen = "puzzles" }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Tile("Profile & rival history", Modifier.weight(1f)) { screen = "profile" }
-                        Tile("Backup & restore", Modifier.weight(1f)) { screen = "backup" }
+                        Tile("Settings", Modifier.weight(1f)) { screen = "settings" }
                     }
-                    TextButton(onClick = { screen = "licenses" }) { Text("Open source licenses") }
                 }
             }
         }

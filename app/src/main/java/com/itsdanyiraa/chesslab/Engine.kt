@@ -78,7 +78,7 @@ class Engine(private val dir: String) {
             return wary(candidates, moves, wing) { chosen }.move
         }
         if (!weak || lines.isEmpty()) return best
-        return pickWeak(moves, lines, level.slack) { wary(it, moves, wing) }
+        return humanPick(moves, lines, level.slack) { wary(it, moves, wing) { pool -> pool.first() } }
     }
 
     /** See [steadied]. Costs a search only when the move really does go back on itself. */
