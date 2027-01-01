@@ -94,6 +94,7 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
     val known = remember { if (ai) habits(since(loadGames(context), prefs.getLong("memorySince", 0))).map { it.key }.toSet() else emptySet() }
     val mentioned = remember { mutableSetOf<String>() }
     val tina = remember { Persona() }
+    val voice = remember { Voice() }
     LaunchedEffect(history) { inbox.moved(history.split(" ").count { it.isNotEmpty() }) }
     // At most two memories a game, and only about your own move.
     LaunchedEffect(history) {
@@ -169,14 +170,19 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
                 val label = rate(moves, lines, -after.score)
                 marks = (labels + (moves.lastIndex to label)).entries.joinToString(";") { "${it.key}=${it.value}" }
                 prefs.edit().putString("marks", marks).apply()
-                tina.yourMove(moves, label, -after.score) { coach(moves, label, before.score, -after.score, after.move) }
-                    ?.let { inbox.post(it.first, it.second) }
+                var herSlip = false
                 if (past.isNotEmpty()) {
                     val earlier = withContext(Dispatchers.IO) { engine.top(past.dropLast(1)) }
                     val theirs = rate(past, earlier, -before.score)
                     marks = marks + ";${past.lastIndex}=$theirs"
                     prefs.edit().putString("marks", marks).apply()
+                    herSlip = theirs in listOf("Inaccuracy", "Mistake", "Blunder", "Missed Win")
                 }
+                // A genuine surprise replaces the usual coaching line, so she never says both.
+                val surprise = react(moves, lines, -after.score, label, herSlip, false, voice)
+                if (surprise != null) inbox.post(surprise.text, true)
+                else tina.yourMove(moves, label, -after.score) { coach(moves, label, before.score, -after.score, after.move) }
+                    ?.let { inbox.post(it.first, it.second) }
                 val whiteScore = after.score * if (moves.size % 2 == 0) 1 else -1
                 eval = if (kotlin.math.abs(whiteScore) > 9000) "forced mate" else "%+.2f".format(whiteScore / 100.0)
             }

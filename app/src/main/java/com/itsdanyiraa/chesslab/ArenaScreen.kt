@@ -57,13 +57,16 @@ fun ArenaScreen(onMenu: () -> Unit) {
 
     // Arrows belong to one position; they are only drawn while it is still on the board.
     var shownMarks by remember { mutableStateOf<Pair<List<String>, List<Mark>>?>(null) }
+    var threats by remember { mutableStateOf<Pair<List<String>, List<Mark>>?>(null) }
     var lastShown by remember { mutableStateOf(-10) }
     LaunchedEffect(moves, running, steps) {
         shownMarks = null
+        if (!running) threats = null
         if (over || !(running && auto || steps > moves.size)) return@LaunchedEffect
         try {
             delay(listOf(300L, 1200L, 3000L)[pace])
             val tinaTurn = (moves.size % 2 == 0) == tinaWhite
+            var reaction: Reaction? = null
             val result = withContext(Dispatchers.IO) {
                 val options = engine.top(moves)
                 val chosen = if (tinaTurn) tinaPick(options, moves, engine.think(moves, strengthFor(strengths[tina]), guardWing(known)),
@@ -82,6 +85,8 @@ fun ArenaScreen(onMenu: () -> Unit) {
                     else tinaSpots(moves, chosen, label, voice)
                 val note = words ?: if (tinaTurn && next.size % 6 < 2) strategy(moves, chosen) else null
                 // The move is named, so an older comment is never read as being about the current position.
+                reaction = if (tinaTurn) null else react(next, options, mine, label,
+                    labels.lastOrNull() in listOf("Inaccuracy", "Mistake", "Blunder", "Missed Win"), true, voice)
                 Triple(chosen, value, label to note?.let { "${sanOf(next).last()}: $it" })
             }
             val (move, after, told) = result
@@ -89,7 +94,10 @@ fun ArenaScreen(onMenu: () -> Unit) {
             if ((moves.size % 2 == 0) == tinaWhite) {
                 val drawn = marks(moves, move)
                 if (worthShowing(moves, move, drawn, moves.size - lastShown)) {
-                    val words = preview(moves, move, drawn)
+                    val likely = withContext(Dispatchers.IO) {
+                        if (isOver(boardOf(moves + move))) "" else predict(moves + move, engine.top(moves + move).first().move, moves.size / 2)
+                    }
+                    val words = preview(moves, move, drawn) + likely
                     says = words
                     mood = Mood.FOCUSED
                     shownMarks = moves to drawn
@@ -116,6 +124,11 @@ fun ArenaScreen(onMenu: () -> Unit) {
                 history = recordBout(history, match, result, opponentHabits(next, !tinaWhite))
                 prefs.edit().putString("arena", history.joinToString(";") { it.encode() }).commit()
             }
+            reaction?.let {
+                says = it.text
+                mood = it.mood
+                threats = next to it.arrows
+            }
             score = after
             labels = labels + told.first
             moves = next
@@ -123,7 +136,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
         catch (e: Exception) { failed = true; running = false }
     }
 
-    fun restart() { tinaWhite = tinaGetsWhite(seat); running = false; steps = 0; moves = emptyList(); labels = emptyList(); mood = Mood.CALM; score = 0; voice = Voice(); match = System.currentTimeMillis(); says = openingWords(known, history.size) }
+    fun restart() { threats = null; tinaWhite = tinaGetsWhite(seat); running = false; steps = 0; moves = emptyList(); labels = emptyList(); mood = Mood.CALM; score = 0; voice = Voice(); match = System.currentTimeMillis(); says = openingWords(known, history.size) }
     val white = if (tinaWhite) "Chery Tina" else "Stockfish"
     val black = if (tinaWhite) "Stockfish" else "Chery Tina"
     val result = if (board.isMated) (if (moves.size % 2 == 1) "1-0" else "0-1") else "1/2-1/2"
@@ -136,7 +149,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
         BoardFrame(arenaTurned(tinaWhite), score, false, Modifier.fillMaxWidth()) {
             ChessBoard(moves, arenaTurned(tinaWhite), null, emptyList(), checkedKing(board), onTap = {},
                 onDragStart = { false }, onDrop = { _, _ -> false }) { cell, _, moving ->
-                val marksNow = shownMarks
+                val marksNow = shownMarks ?: threats
                 if (!moving && marksNow != null && marksNow.first == moves)
                     MarkCanvas(marksNow.second, arenaTurned(tinaWhite), Modifier.size(cell * 8))
             }
