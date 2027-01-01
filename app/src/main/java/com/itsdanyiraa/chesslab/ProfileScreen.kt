@@ -22,6 +22,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Reviewed games only, oldest first. */
 fun studied(context: android.content.Context, key: String = "statsSince"): List<GameStat> =
@@ -103,15 +105,18 @@ fun ProfileScreen(onMenu: () -> Unit) {
     val games = remember { since(loadGames(context), prefs.getLong("statsSince", 0)) }
     val learned = remember { since(loadGames(context), prefs.getLong("memorySince", 0)) }
     val stats = remember { profile(games) }
-    val reviewed = remember { studied(context) }
-    val accuracy = remember {
-        games.mapNotNull { game ->
-            val file = java.io.File(context.filesDir, "analysis/${game.time}.txt")
-            if (!file.exists()) null else runCatching {
-                decodeAnalysis(game.moves, file.readText())?.let { gameStat(game, it) }
-            }.getOrNull()?.let { game.time to it.accuracy }
-        }.toMap()
+    val loaded by produceState<List<Pair<Long, GameStat>>?>(null) {
+        value = withContext(Dispatchers.Default) {
+            games.mapNotNull { game ->
+                val file = java.io.File(context.filesDir, "analysis/${game.time}.txt")
+                if (!file.exists()) null else runCatching {
+                    decodeAnalysis(game.moves, file.readText())?.let { gameStat(game, it) }
+                }.getOrNull()?.let { game.time to it }
+            }
+        }
     }
+    val reviewed = loaded.orEmpty().map { it.second }
+    val accuracy = loaded.orEmpty().associate { it.first to it.second.accuracy }
     var tab by rememberSaveable { mutableStateOf(0) }
     var unit by rememberSaveable { mutableStateOf(0) }
     val rated = prefs.getInt("ratedGames", 0)
@@ -173,7 +178,7 @@ fun ProfileScreen(onMenu: () -> Unit) {
                         FilterChip(unit == i, { unit = i }, { Text(name) })
                     }
                 }
-                val list = remember(unit) { periods(games, accuracy, unit) }
+                val list = remember(unit, accuracy) { periods(games, accuracy, unit) }
                 if (list.isEmpty()) Panel("No games yet") { Text("Finish a game against Tina to start your history.") }
                 if (list.size >= 2) Panel("Latest compared with the one before") {
                     val change = list[0].score - list[1].score
@@ -205,7 +210,7 @@ fun ProfileScreen(onMenu: () -> Unit) {
                             if (n > 0) Meter(name, "$n (${n * 100 / labels.size}%)", n.toFloat() / labels.size, tint)
                         }
                 }
-                Panel("Tina's report") { report(reviewed).forEach { Text(it) } }
+                Panel("Tina's report") { if (loaded == null) Text("Reading your games\u2026") else report(reviewed).forEach { Text(it) } }
                 val openings = reviewed.filter { it.opening != "Not recognised" }.groupBy { it.opening }.filterValues { it.size >= 2 }
                 if (openings.isNotEmpty()) Panel("Openings") {
                     openings.entries.sortedByDescending { it.value.size }.forEach { (name, list) ->
@@ -215,7 +220,7 @@ fun ProfileScreen(onMenu: () -> Unit) {
                 }
                 val puzzles = remember { puzzleSummary(loadPuzzles(context).map { difficulty(it) to it }) }
                 if (puzzles.isNotEmpty()) Panel("Puzzle progress") { puzzles.forEach { Text(it) } }
-                if (reviewed.isEmpty()) Panel("No analysed games") { Text("Review a game to fill in accuracy and move quality.") }
+                if (loaded != null && reviewed.isEmpty()) Panel("No analysed games") { Text("Review a game to fill in accuracy and move quality.") }
             }
             Panel("Fresh start") { ResetPanel(context, onMenu) }
             Spacer(Modifier.height(12.dp))

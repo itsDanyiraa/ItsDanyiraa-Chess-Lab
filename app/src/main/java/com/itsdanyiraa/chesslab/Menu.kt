@@ -64,7 +64,7 @@ fun App() {
 
     fun start(ai: Boolean, fresh: Boolean) {
         val edit = prefs.edit().putBoolean("ai", ai)
-        if (fresh) edit.remove("history").remove("redo").remove("resigned").remove("marks")
+        if (fresh) edit.remove("history").remove("redo").remove("resigned").remove("marks").putString("savedMoves", "")
             .putBoolean("white", if (choice == 2) kotlin.random.Random.nextBoolean() else choice == 0).putInt("level", level)
             .putBoolean("adaptiveGame", ai && adaptive)
             .putInt("gameElo", if (ai && adaptive) rating else 0).putInt("manual", manual)

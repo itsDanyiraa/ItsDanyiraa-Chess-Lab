@@ -224,7 +224,7 @@ fun tinaSpots(past: List<String>, uci: String, label: String, voice: Voice): Str
 
 /** Her face and an optional exclamation. Scores are from her side. */
 fun tinaFeels(current: Mood, label: String, tinaMoved: Boolean, before: Int, after: Int, inCheck: Boolean): Pair<Mood, String?> {
-    val bad = label == "Blunder" || label == "Mistake" || label == "Miss"
+    val bad = label == "Blunder" || label == "Mistake" || label == "Missed Win"
     return when {
         tinaMoved && bad -> (if (label == "Blunder") Mood.DISAPPOINTED else Mood.FRUSTRATED) to say("arena_mistake")
         tinaMoved && (label == "Brilliant" || label == "Great") -> (if (after < -150) Mood.FOCUSED else Mood.HAPPY) to say("arena_great")
@@ -240,7 +240,7 @@ fun tinaFeels(current: Mood, label: String, tinaMoved: Boolean, before: Int, aft
 fun badge(label: String): Pair<String, Long> = when (label) {
     "Brilliant" -> "!!" to 0xFF00A6A6; "Great" -> "!" to 0xFF2F6FED; "Best" -> "\u2605" to 0xFF2E9E5B
     "Excellent" -> "\u2713" to 0xFF43A047; "Good" -> "\u25CB" to 0xFF5C7CBA; "Book" -> "B" to 0xFF8D6E63
-    "Inaccuracy" -> "?!" to 0xFFB8860B; "Mistake" -> "?" to 0xFFE06C1F; "Miss" -> "\u00D7" to 0xFF8E24AA
+    "Inaccuracy" -> "?!" to 0xFFB8860B; "Mistake" -> "?" to 0xFFE06C1F; "Missed Win", "Miss" -> "\u00D7" to 0xFF8E24AA
     else -> "??" to 0xFFD32F2F
 }
 

@@ -34,3 +34,7 @@ fun terminalScore(board: com.github.bhlangonijr.chesslib.Board): Int? = when {
     isOver(board) -> 0
     else -> null
 }
+
+/** `marker` is the game already saved from this sitting: empty once a new game starts, null before this version. */
+fun alreadySaved(marker: String?, lastSaved: List<String>?, moves: List<String>) =
+    if (marker == null) lastSaved == moves else marker == moves.joinToString(" ")

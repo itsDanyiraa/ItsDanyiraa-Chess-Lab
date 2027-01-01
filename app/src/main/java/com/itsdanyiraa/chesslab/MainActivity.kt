@@ -462,7 +462,7 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
         onDismissRequest = { askRestart = false },
         title = { Text("Restart this game?") },
         confirmButton = { TextButton(onClick = {
-            history = ""; redo = ""; resigned = ""; eval = ""; error = ""; marks = ""; prefs.edit().remove("marks").apply(); clear()
+            history = ""; redo = ""; resigned = ""; eval = ""; error = ""; marks = ""; prefs.edit().remove("marks").putString("savedMoves", "").apply(); clear()
             queue = emptyList(); drawn = emptyList(); inbox.clear(); askRestart = false
         }) { Text("Restart") } },
         dismissButton = { TextButton(onClick = { askRestart = false }) { Text("Cancel") } })

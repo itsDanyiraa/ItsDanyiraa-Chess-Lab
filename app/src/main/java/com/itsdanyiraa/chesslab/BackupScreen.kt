@@ -44,6 +44,9 @@ private fun restore(context: Context, backup: Backup) {
         }
         edit.commit()
     }
+    // Start a new automatic copy from the restored data, keeping the old one beside it.
+    val auto = autoFile(context)
+    if (auto.exists()) auto.renameTo(java.io.File(auto.path + ".before-restore"))
 }
 
 @Composable

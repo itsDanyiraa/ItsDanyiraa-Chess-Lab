@@ -42,6 +42,8 @@ class Engine(private val dir: String) {
         if (process == null) {
             process = ProcessBuilder("$dir/libstockfish.so").redirectErrorStream(true).start()
             reader = process!!.inputStream.bufferedReader()
+            // close() may have run while the process was starting.
+            if (closed) { process?.destroy(); error("engine closed") }
             send("uci"); read("uciok"); send("setoption name Hash value 32")
         }
         options.forEach { (name, value) -> send("setoption name $name value $value") }
