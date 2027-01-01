@@ -62,7 +62,7 @@ fun comparable(history: List<Bout>) = history.filter { it.config == FULL }.let {
 
 const val FULL = "sf18-full"
 
-fun tendencies(all: List<Bout>): List<Tendency> = comparable(all).let { history -> history.flatMap { it.habits }.distinct().mapNotNull { name ->
+fun tendencies(all: List<Bout>): List<Tendency> = comparable(all).let { history -> history.flatMap { it.habits }.filterNot { it.startsWith("tina:") }.distinct().mapNotNull { name ->
     val seen = history.filter { name in it.habits }
     if (seen.size < 3 || seen.size * 10 < history.size * 4) return@mapNotNull null
     val fresh = history.takeLast(5).any { name in it.habits }
@@ -77,6 +77,10 @@ fun tendencies(all: List<Bout>): List<Tendency> = comparable(all).let { history 
 fun guardWing(known: List<Tendency>): String? = known.firstNotNullOfOrNull {
     when (it.name) { "kingside attack" -> "kingside"; "queenside attack" -> "queenside"; else -> null }
 }
+
+/** A slip of Tina's seen in three of her last eight matches. */
+fun ownLesson(history: List<Bout>): String? = history.takeLast(8).flatMap { it.habits }.filter { it.startsWith("tina:") }
+    .groupingBy { it }.eachCount().filter { it.value >= 3 }.maxByOrNull { it.value }?.key?.removePrefix("tina:")
 
 fun openingWords(known: List<Tendency>, n: Int): String {
     val top = known.firstOrNull()?.name ?: return "Set us up and press Start. I'm ready."

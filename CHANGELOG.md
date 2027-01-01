@@ -1,5 +1,8 @@
 # Changelog
 
+## 4.0.4
+- Study unreviewed games from Profile; practice suggestions; overloaded defenders; Tina remembers her own Arena slips.
+
 ## 4.0.3
 - Your progress: weaknesses from analysed games, with improving or getting worse.
 - Arena memory records the engine setup; older limited-strength matches are set aside once three full-strength ones exist.

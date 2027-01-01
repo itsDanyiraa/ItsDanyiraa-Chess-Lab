@@ -38,7 +38,8 @@ fun ArenaScreen(onMenu: () -> Unit) {
     var seat by remember { mutableStateOf(saved?.seat ?: 2) }
     var tinaWhite by remember { mutableStateOf(saved?.tinaWhite ?: tinaGetsWhite(2)) }
     var score by remember { mutableStateOf(saved?.score ?: 0) }
-    var says by remember { mutableStateOf(openingWords(known, history.size)) }
+    var says by remember { mutableStateOf(openingWords(known, history.size) +
+        (ownLesson(history)?.let { " My own weak spot lately: $it. I'm checking for that." } ?: "")) }
     // Leaving the app pauses the match.
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     DisposableEffect(owner) {
@@ -89,7 +90,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
                 val forTina = if (tinaTurn) mine else -mine
                 val words = if (tinaTurn) tinaExplains(moves, chosen, options, label, reply, forTina, voice)
                     else tinaSpots(moves, chosen, label, voice)
-                val note = words ?: if (tinaTurn && next.size % 6 < 2) (structure(moves, chosen) ?: strategy(moves, chosen)) else null
+                val note = words ?: if (tinaTurn && next.size % 6 < 2) (overloaded(moves, chosen) ?: structure(moves, chosen) ?: strategy(moves, chosen)) else null
                 // The move is named, so an older comment is never read as being about the current position.
                 reaction = if (tinaTurn) null else react(next, options, mine, label,
                     labels.lastOrNull() in listOf("Inaccuracy", "Mistake", "Blunder", "Missed Win"), true, voice)
@@ -158,7 +159,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
             val edit = prefs.edit()
             if (isOver(position)) {
                 val result = if (!position.isMated) 0.5 else if (tinaTurn) 1.0 else 0.0
-                history = recordBout(history, match, result, opponentHabits(next, !tinaWhite), FULL)
+                history = recordBout(history, match, result, opponentHabits(next, !tinaWhite) + tinaSlips(next, labels + told.first, tinaWhite), FULL)
                 edit.putString("arena", history.joinToString(";") { it.encode() })
             }
             if (isOver(position) || next.size >= 300) edit.remove("arenaSaved")

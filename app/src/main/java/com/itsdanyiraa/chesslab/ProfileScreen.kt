@@ -165,7 +165,30 @@ fun ProfileScreen(onMenu: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Stat("${stats.streak}", "Current streak"); Stat("${stats.bestStreak}", "Best streak"); Stat("${stats.games}", "Games vs Tina")
                 }
-                val progress = remember {
+                var studying by remember { mutableStateOf(false) }
+                var finished by remember { mutableStateOf(0) }
+                val waitingGames = remember(finished) {
+                    learned.filter { (it.white == "You" || it.black == "You") && !java.io.File(context.filesDir, "analysis/${it.time}.txt").exists() }
+                }
+                // Runs only when asked, one game at a time, and stops if you leave this screen.
+                if (studying) LaunchedEffect(Unit) {
+                    val engine = Engine(context.applicationInfo.nativeLibraryDir)
+                    try {
+                        for (g in waitingGames) {
+                            val plies = g.moves.indices.map { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { measure(engine, g.moves.take(it + 1)) } }
+                            val file = java.io.File(context.filesDir, "analysis/${g.time}.txt")
+                            file.parentFile?.mkdirs()
+                            file.writeText(encodeAnalysis(g.moves, plies))
+                            finished++
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { }
+                    finally { engine.close(); studying = false }
+                }
+                if (waitingGames.isNotEmpty()) OutlinedButton(enabled = !studying, onClick = { studying = true }) {
+                    Text(if (studying) "Studying\u2026 ${waitingGames.size} left" else "Let Tina study ${waitingGames.size} unreviewed games")
+                }
+                val progress = remember(finished) {
                     growth(mistakeThemes(learned) { g ->
                         val file = java.io.File(context.filesDir, "analysis/${g.time}.txt")
                         if (file.exists()) decodeAnalysis(g.moves, file.readText()) else null
@@ -174,6 +197,7 @@ fun ProfileScreen(onMenu: () -> Unit) {
                 if (progress.isNotEmpty()) Panel("Your progress") {
                     progress.forEach { (w, words) ->
                         Text(words)
+                        Text(practice(w.theme), style = MaterialTheme.typography.bodySmall)
                         Text("${w.games} of ${w.total} analysed games", style = MaterialTheme.typography.labelSmall, color = lilac)
                     }
                 }

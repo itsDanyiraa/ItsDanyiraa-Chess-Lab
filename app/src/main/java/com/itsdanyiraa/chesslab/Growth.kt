@@ -69,3 +69,46 @@ fun structure(past: List<String>, uci: String): String? {
     }
     return null
 }
+
+/** Practice that matches a weakness, using only training the app already has. */
+fun practice(theme: String): String = when (theme.removePrefix("missed ")) {
+    "fork", "pin", "skewer", "discovered" -> "Practice: Puzzles from my mistakes, looking for ${if (theme == "discovered") "discovered attacks" else theme.removePrefix("missed ") + "s"}."
+    "hanging", "defender", "material" -> "Practice: replay your puzzles and count attackers and defenders before moving."
+    "mate" -> "Practice: puzzles, then the Queen mate and Rook mate exercises."
+    else -> "Practice: Puzzles from my mistakes."
+}
+
+/** What went wrong for Tina in one Arena match, checked on the board. */
+fun tinaSlips(moves: List<String>, labels: List<String>, tinaWhite: Boolean): List<String> =
+    moves.indices.filter { (it % 2 == 0) == tinaWhite && labels.getOrNull(it) in badLabels }.mapNotNull { i ->
+        val next = moves.take(i + 1)
+        when {
+            hanging(boardOf(next)) != null -> "tina:loose pieces"
+            i + 1 < moves.size && motifs(moves.take(i + 2)).isNotEmpty() -> "tina:tactics against me"
+            else -> null
+        }
+    }.distinct()
+
+/** One enemy piece that alone guards two attacked pieces, right after the last move made it so. */
+fun overloaded(past: List<String>, uci: String): String? {
+    val after = boardOf(past + uci)
+    val them = after.sideToMove
+    val me = them.flip()
+    val squares = Square.entries.filter { it.name != "NONE" && after.getPiece(it).name != "NONE" }
+    val targets = squares.filter {
+        after.getPiece(it).pieceSide == them && after.getPiece(it).pieceType.name !in listOf("KING", "PAWN") &&
+            after.squareAttackedBy(it, me) != 0L
+    }
+    val guards = targets.associateWith { t ->
+        squares.filter { after.getPiece(it).pieceSide == them && after.squareAttackedBy(t, them) and it.bitboard != 0L }
+    }
+    val alone = guards.filter { it.value.size == 1 }.entries.groupBy({ it.value.single() }, { it.key })
+    val found = alone.entries.firstOrNull { it.value.size >= 2 } ?: return null
+    // Only worth saying if this move started the attack on one of them.
+    if (found.value.all { boardOf(past).squareAttackedBy(it, me) != 0L }) return null
+    val (guard, held) = found.toPair()
+    fun name(s: Square) = "${after.getPiece(s).pieceType.name.lowercase()} on ${s.name.lowercase()}"
+    val colour = if (them.name == "WHITE") "White's" else "Black's"
+    return "$colour ${name(guard)} is the only guard of both the ${name(held[0])} and the ${name(held[1])}. " +
+        "That is an overloaded defender: it may not manage both jobs."
+}
