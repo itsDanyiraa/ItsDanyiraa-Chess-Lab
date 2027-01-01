@@ -305,28 +305,30 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
     }
     val panel: @Composable () -> Unit = {
         // Fixed height: nothing in here can push the board.
-        Column(Modifier.height(if (ai) 140.dp else 32.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column((if (ai) Modifier.heightIn(min = 140.dp, max = 220.dp) else Modifier.height(32.dp)).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (check != null && !board.isMated()) "CHECK! $status" else status,
                 color = if (check != null) Color(0xFFFF5C5C) else Color.Unspecified)
             if (ai) Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.border(3.dp, Color(mood.color), androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.BottomCenter) {
-                        Portrait(112, mood.title)
-                        Text(if (aiTurn && error.isEmpty()) "Thinking\u2026" else "${mood.title}  $eval",
+                        Portrait(104, mood.title)
+                        Text(if (aiTurn && error.isEmpty()) "Thinking\u2026" else if (isOver(board)) mood.title else "${mood.title}  $eval",
                             Modifier.background(Color(0xCC0A0616)).padding(horizontal = 4.dp),
                             style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                 }
-                Card(Modifier.padding(6.dp).fillMaxWidth().fillMaxHeight()) {
+                Card(Modifier.padding(6.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = BrandPanel),
+                    border = androidx.compose.foundation.BorderStroke(2.dp, Color(mood.color))) {
                     val ended = isOver(board) || resigned.isNotEmpty()
                     val talk = error.ifEmpty { inbox.current?.text.orEmpty() }
                         .ifBlank { if (ended) status else if (aiTurn) "Let me think." else "Your move." }
                     val talkScroll = rememberScrollState()
                     LaunchedEffect(talk) { talkScroll.scrollTo(0) }
                     Column(Modifier.verticalScroll(talkScroll).padding(8.dp)) {
-                        Text("CHERY TINA \u00B7 ${if (gameElo > 0) "Matched strength $gameElo" else level.label}", style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary)
+                        Text("Chery Tina", style = MaterialTheme.typography.titleSmall)
+                        Text(if (gameElo > 0) "Matched strength $gameElo" else level.label, style = MaterialTheme.typography.labelSmall,
+                            color = Color(mood.color))
                         Crossfade(talk, animationSpec = tween(300), label = "talk") { Text(it, style = MaterialTheme.typography.bodyMedium) }
                         if (inbox.current != null) Text("\u2715", Modifier.align(Alignment.End)
                             .clickable { inbox.dismiss() }.padding(8.dp))

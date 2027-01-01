@@ -250,21 +250,34 @@ private fun Summary(game: Record, plies: List<Ply>, side: Int, category: String,
     val both = listOf(0, 1).map { c -> plies.indices.filter { it % 2 == c } }
     val scores = both.map { own -> if (own.isEmpty()) 0.0 else own.map { accuracy(plies[it].before, plies[it].after) }.average() }
     val sans = remember(game) { sanOf(game.moves) }
-    @Composable
-    fun line(name: String, white: String, black: String, onClick: (() -> Unit)? = null) =
-        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).then(if (onClick == null) Modifier else Modifier.clickable { onClick() })) {
-            Text(white, Modifier.weight(1f), textAlign = TextAlign.Center)
-            Text(name, Modifier.weight(1.3f), textAlign = TextAlign.Center, color = Color(0xFFC9A6FF))
-            Text(black, Modifier.weight(1f), textAlign = TextAlign.Center)
-        }
-    line("", "White\n${game.white}", "Black\n${game.black}")
-    line("Accuracy", "${scores[0].toInt()}%", "${scores[1].toInt()}%")
     val loss = both.map { own -> if (own.isEmpty()) 0 else own.map {
         (plies[it].before.coerceIn(-1000, 1000) - plies[it].after.coerceIn(-1000, 1000)).coerceAtLeast(0) }.average().toInt() }
-    line("Average loss", "${loss[0]} cp", "${loss[1]} cp")
-    listOf("Brilliant", "Great", "Book", "Best", "Excellent", "Good", "Inaccuracy", "Mistake", "Blunder", "Missed Win").forEach { label ->
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        listOf(game.white, game.black).forEachIndexed { c, name ->
+            Column(Modifier.weight(1f).background(BrandPanel, RoundedCornerShape(18.dp)).padding(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                PieceImage(if (c == 0) "WHITE_KING" else "BLACK_KING", 30.dp)
+                Text(name, style = MaterialTheme.typography.titleSmall)
+                AccuracyRing(scores[c].toInt(), if (c == 0) BrandViolet else BrandLilac)
+                Text("accuracy", style = MaterialTheme.typography.labelSmall)
+                Text("${loss[c]} cp average loss", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+    val labels = listOf("Brilliant" to 0xFF26C6DA, "Great" to 0xFF5C9DFF, "Book" to 0xFFC8A27A, "Best" to 0xFF6EE7B0,
+        "Excellent" to 0xFF8BD17C, "Good" to 0xFFB5C99A, "Inaccuracy" to 0xFFFFD54F, "Mistake" to 0xFFFF9F43,
+        "Blunder" to 0xFFFF6B81, "Missed Win" to 0xFFE879F9)
+    val most = labels.maxOf { l -> both.maxOf { own -> own.count { plies[it].label == l.first } } }.coerceAtLeast(1)
+    labels.forEach { (label, tint) ->
         val n = both.map { own -> own.count { plies[it].label == label } }
-        line(label, "${n[0]}", "${n[1]}") { onCategory(label) }
+        Row(Modifier.fillMaxWidth().clickable { onCategory(label) }.padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("${n[0]}", Modifier.width(28.dp))
+            ThinBar(n[0].toFloat() / most, Color(tint), Modifier.weight(1f), fromRight = true)
+            Text(label, Modifier.width(92.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+            ThinBar(n[1].toFloat() / most, Color(tint), Modifier.weight(1f))
+            Text("${n[1]}", Modifier.width(28.dp), textAlign = TextAlign.End)
+        }
         if (category == label) (both[0] + both[1]).sorted().filter { plies[it].label == label }.forEach {
             TextButton(onClick = { onJump(it) }) { Text("${it / 2 + 1}${if (it % 2 == 0) "." else "..."} ${sans[it]}") }
         }
@@ -289,7 +302,13 @@ private fun Summary(game: Record, plies: List<Ply>, side: Int, category: String,
     }
     listOf(0 to "White", 1 to "Black").forEach { (c, name) ->
         moments(plies, c).filter { c == 0 || it.first != "Turning point" }.forEach { (title, i) ->
-            TextButton(onClick = { onJump(i) }) { Text("$name · $title: ${i / 2 + 1}${if (i % 2 == 0) "." else "..."} ${sans[i]}") }
+            Surface(onClick = { onJump(i) }, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                shape = RoundedCornerShape(16.dp), color = BrandPanel) {
+                Row(Modifier.padding(12.dp)) {
+                    Text("$name · $title", Modifier.weight(1f))
+                    Text("${i / 2 + 1}${if (i % 2 == 0) "." else "..."} ${sans[i]} ›", color = BrandLilac)
+                }
+            }
         }
     }
 }

@@ -121,18 +121,19 @@ fun ProfileScreen(onMenu: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TextButton(onClick = onMenu) { Text("\u2190 Menu") }
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF4A2391), Color(0xFF1C1038)))).padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Portrait(80)
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text("${prefs.getInt("rating", 300)}", style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Bold, color = Color.White)
-                    Text(if (rated < PROVISIONAL_GAMES) "Provisional rating" else "Your rating", color = lilac)
-                    Text("$rated rated · in-app estimate", style = MaterialTheme.typography.labelSmall)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF3D1D78), BrandPanel))).padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Portrait(64, "confident")
+                    Column(Modifier.padding(start = 12.dp)) {
+                        Text("${prefs.getInt("rating", 300)}", style = MaterialTheme.typography.displaySmall,
+                            fontWeight = FontWeight.Bold, color = Color.White)
+                        Text((if (rated < PROVISIONAL_GAMES) "Provisional rating" else "Your rating") + ", $rated rated games",
+                            style = MaterialTheme.typography.bodySmall, color = lilac)
+                    }
                 }
-                Ring(stats.wins, stats.draws, stats.losses,
-                    if (stats.games >= NEEDED) "${stats.winRate}%" else "${stats.games} played")
+                if (history.size >= 2) LineChart(history) else Text("Two rated games are needed to draw your progress.",
+                    style = MaterialTheme.typography.bodySmall)
             }
             TabRow(tab, containerColor = Color.Transparent) {
                 listOf("Overview", "Trends", "Skills").forEachIndexed { i, name ->
@@ -140,24 +141,29 @@ fun ProfileScreen(onMenu: () -> Unit) {
                 }
             }
             if (tab == 0) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Stat("${stats.wins}", "Wins", win); Stat("${stats.draws}", "Draws", drawn); Stat("${stats.losses}", "Losses", loss)
+                Panel("Results against Tina") {
+                    Row {
+                        Text("${stats.wins} wins", Modifier.weight(1f), color = win)
+                        Text("${stats.draws} draws", Modifier.weight(1f), color = drawn)
+                        Text("${stats.losses} losses", color = loss)
+                    }
+                    ThinBar(if (stats.games == 0) 0f else stats.wins.toFloat() / stats.games, win, Modifier.fillMaxWidth())
+                    if (stats.games >= NEEDED) Text("Win rate ${stats.winRate}%", style = MaterialTheme.typography.bodySmall)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Stat("${stats.streak}", "Current streak"); Stat("${stats.bestStreak}", "Best streak"); Stat("${stats.games}", "Games vs Tina")
                 }
-                Panel("Rating progression") {
-                    if (history.size >= 2) LineChart(history) else Text("Two rated games are needed to draw this.")
-                }
-                Panel("What Tina remembers") {
-                    val known = remember { habits(learned) }
-                    if (known.isEmpty()) Text("I need to see a habit in at least three games before I trust it.")
-                    known.forEachIndexed { i, h ->
+                Text("What Tina remembers", style = MaterialTheme.typography.titleMedium, color = lilac)
+                val known = remember { habits(learned) }
+                if (known.isEmpty()) Text("I need to see a habit in at least three games before I trust it.")
+                known.forEachIndexed { i, h ->
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(card).padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(sentence(h, i))
-                        Meter("Confidence ${h.confidence}, ${h.trend}", "${h.games} of ${h.total} games",
-                            h.games.toFloat() / h.total, lilac)
-                        Text("Last seen " + java.text.DateFormat.getDateInstance().format(java.util.Date(h.last)),
-                            style = MaterialTheme.typography.labelSmall)
+                        ThinBar(h.games.toFloat() / h.total, lilac, Modifier.fillMaxWidth())
+                        Text("${h.games} of ${h.total} games · confidence ${h.confidence}, ${h.trend} · last seen " +
+                            java.text.DateFormat.getDateInstance().format(java.util.Date(h.last)),
+                            style = MaterialTheme.typography.labelSmall, color = lilac)
                     }
                 }
             }

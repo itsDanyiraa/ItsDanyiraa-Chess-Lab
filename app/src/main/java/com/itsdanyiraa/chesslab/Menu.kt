@@ -106,9 +106,9 @@ fun App() {
                 Column(Modifier.widthIn(max = 440.dp).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column {
-                        Text("ITS DANYIRAA CHESS LAB", style = MaterialTheme.typography.titleMedium,
+                        Text("CT Chess Lab", style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold, color = Color.White)
-                        Text("One Mind. Many Worlds.", style = MaterialTheme.typography.bodySmall, color = Lilac)
+                        Text("One Mind. Many Worlds.\nChery Tina Chess Lab by ItsDanyiraa Studio", style = MaterialTheme.typography.bodySmall, color = Lilac)
                     }
                     Hero()
                     Row(Modifier.fillMaxWidth()) {

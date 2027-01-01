@@ -1,5 +1,6 @@
 package com.itsdanyiraa.chesslab
 
+import androidx.compose.ui.text.font.FontWeight
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalConfiguration
 import android.content.Context
@@ -59,21 +60,37 @@ fun ReviewScreen(onMenu: () -> Unit) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp).verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally) {
         TextButton(onClick = onMenu) { Text("\u2190 Back") }
+        Text("Saved games", style = MaterialTheme.typography.headlineSmall)
+        Text("Tap a game to open its analysis", color = BrandLilac, style = MaterialTheme.typography.bodySmall)
         if (games.isEmpty()) Text("No finished games yet. Completed games appear here.")
         games.forEach { g ->
             val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(g.time))
             val side = if (g.white == "You") "1-0" else if (g.black == "You") "0-1" else null
             val outcome = if (side == null) "Local" else if (g.result == "1/2-1/2") "Draw" else if (g.result == side) "Won" else "Lost"
-            Card(onClick = { game = g }, Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(vertical = 5.dp)) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("${g.white} vs ${g.black}", style = MaterialTheme.typography.titleSmall)
-                        Text("$date · ${(g.moves.size + 1) / 2} moves", style = MaterialTheme.typography.bodySmall)
+            val day = java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG)
+            val at = games.indexOf(g)
+            if (at == 0 || day.format(java.util.Date(games[at - 1].time)) != day.format(java.util.Date(g.time)))
+                Text(day.format(java.util.Date(g.time)), Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.titleSmall)
+            val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(g.time))
+            Surface(onClick = { game = g }, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(vertical = 4.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp), color = BrandPanel) {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val black = g.black == "You"
+                    Box(Modifier.size(46.dp).background(if (black) Color(0xFF3B2A63) else Color(0xFFDDD3F5),
+                        androidx.compose.foundation.shape.RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                        PieceImage(if (black) "BLACK_KING" else "WHITE_KING", 36.dp)
                     }
-                    Text("$outcome  ${g.result}", color = when (outcome) {
-                        "Won" -> androidx.compose.ui.graphics.Color(0xFF66D19E)
-                        "Lost" -> androidx.compose.ui.graphics.Color(0xFFFF6B81)
-                        else -> MaterialTheme.colorScheme.primary })
+                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                        Text("${g.white} vs ${g.black}", style = MaterialTheme.typography.titleSmall)
+                        Text("$time · ${(g.moves.size + 1) / 2} moves", style = MaterialTheme.typography.bodySmall, color = BrandLilac)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(outcome, fontWeight = FontWeight.Bold,
+                            color = if (outcome == "Won") BrandWin else if (outcome == "Lost") BrandLoss else BrandLilac)
+                        Text(g.result, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("  ›", style = MaterialTheme.typography.titleLarge, color = BrandLilac)
                 }
             }
         }

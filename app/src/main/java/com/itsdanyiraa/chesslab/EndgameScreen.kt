@@ -50,11 +50,23 @@ fun EndgameScreen(onMenu: () -> Unit) {
             Button(onClick = { open = nextExercise(drills) }) { Text("Recommended: ${exercises[nextExercise(drills)].category}") }
             exercises.forEachIndexed { i, e ->
                 val d = drills[i]
-                Card(onClick = { open = i }, Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("${i + 1}. ${e.category}")
-                        Text(if (mastered(d, extra[i])) "Mastered" else if (d.attempts == 0) "Not tried" else "${d.solved} of ${d.attempts} solved",
-                            style = MaterialTheme.typography.bodySmall)
+                val recommended = i == nextExercise(drills)
+                val level = listOf(1, 1, 2, 2, 1, 2, 2, 3, 3, 3)[i]
+                Surface(onClick = { open = i }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp), color = BrandPanel,
+                    border = if (recommended) androidx.compose.foundation.BorderStroke(2.dp, BrandViolet) else null) {
+                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        MiniBoard(e.fen, 80.dp)
+                        Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row {
+                                Text("${i + 1}. ${e.category}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                                Text("●".repeat(level) + "○".repeat(3 - level), color = BrandLilac, style = MaterialTheme.typography.labelSmall)
+                            }
+                            Text(e.intro, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                            ThinBar(if (d.attempts == 0) 0f else d.solved.toFloat() / d.attempts, BrandWin, Modifier.fillMaxWidth())
+                            Text((if (mastered(d, extra[i])) "Mastered" else if (d.attempts == 0) "Not tried" else "${d.solved} of ${d.attempts} solved") +
+                                if (recommended) " · Recommended" else "", style = MaterialTheme.typography.labelSmall, color = BrandLilac)
+                        }
                     }
                 }
             }

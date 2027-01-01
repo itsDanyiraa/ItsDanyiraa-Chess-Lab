@@ -8,7 +8,7 @@ data class Record(val time: Long, val white: String, val black: String, val resu
     fun pgn(): String {
         val date = java.text.SimpleDateFormat("yyyy.MM.dd", java.util.Locale.US).format(java.util.Date(time))
         val text = sanOf(moves).chunked(2).mapIndexed { i, p -> "${i + 1}. ${p.joinToString(" ")}" }.joinToString(" ")
-        return "[Event \"ItsDanyiraa Chess Lab\"]\n[Site \"?\"]\n[Date \"$date\"]\n[Round \"-\"]\n" +
+        return "[Event \"CT Chess Lab\"]\n[Site \"?\"]\n[Date \"$date\"]\n[Round \"-\"]\n" +
             "[White \"$white\"]\n[Black \"$black\"]\n[Result \"$result\"]\n\n$text $result\n"
     }
 }
