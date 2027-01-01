@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.0.3
+- Your progress: weaknesses from analysed games, with improving or getting worse.
+- Arena memory records the engine setup; older limited-strength matches are set aside once three full-strength ones exist.
+- Less repeated wording across games; doubled and isolated pawn explanations.
+
 ## 4.0.2
 - Change Log screen in Settings.
 - Arena matches are saved after every move and can be continued or discarded; the Arena pauses in the background.

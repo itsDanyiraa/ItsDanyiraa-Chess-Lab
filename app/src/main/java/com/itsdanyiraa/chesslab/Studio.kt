@@ -122,7 +122,7 @@ fun Studio(game: Record, onBack: () -> Unit) {
         failed -> "I couldn't analyse this one, so I won't guess."
         line.isEmpty() -> "Step through the game, or move a piece to try your own idea."
         advice == null -> if (tried.isEmpty()) "Let me study the game first…" else "Interesting choice. Let's see how this changes things…"
-        tried.isEmpty() -> advice.text
+        tried.isEmpty() -> advice.text + (structure(line.dropLast(1), line.last())?.let { " $it" } ?: "")
         else -> "Your variation. " + advice.text
     }
     val mood = when (current?.label) {

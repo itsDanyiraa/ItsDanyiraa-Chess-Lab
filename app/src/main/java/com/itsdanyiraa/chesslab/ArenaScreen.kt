@@ -52,7 +52,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
     var failed by remember { mutableStateOf(false) }
     var mood by remember { mutableStateOf(Mood.CALM) }
     var labels by remember { mutableStateOf(saved?.labels ?: listOf<String>()) }
-    var voice by remember { mutableStateOf(Voice()) }
+    var voice by remember { mutableStateOf(Voice(history.size)) }
     val board = boardOf(moves)
     val over = isOver(board) || moves.size >= 300
 
@@ -89,7 +89,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
                 val forTina = if (tinaTurn) mine else -mine
                 val words = if (tinaTurn) tinaExplains(moves, chosen, options, label, reply, forTina, voice)
                     else tinaSpots(moves, chosen, label, voice)
-                val note = words ?: if (tinaTurn && next.size % 6 < 2) strategy(moves, chosen) else null
+                val note = words ?: if (tinaTurn && next.size % 6 < 2) (structure(moves, chosen) ?: strategy(moves, chosen)) else null
                 // The move is named, so an older comment is never read as being about the current position.
                 reaction = if (tinaTurn) null else react(next, options, mine, label,
                     labels.lastOrNull() in listOf("Inaccuracy", "Mistake", "Blunder", "Missed Win"), true, voice)
@@ -158,7 +158,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
             val edit = prefs.edit()
             if (isOver(position)) {
                 val result = if (!position.isMated) 0.5 else if (tinaTurn) 1.0 else 0.0
-                history = recordBout(history, match, result, opponentHabits(next, !tinaWhite))
+                history = recordBout(history, match, result, opponentHabits(next, !tinaWhite), FULL)
                 edit.putString("arena", history.joinToString(";") { it.encode() })
             }
             if (isOver(position) || next.size >= 300) edit.remove("arenaSaved")
@@ -177,7 +177,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
         catch (e: Exception) { failed = true; running = false }
     }
 
-    fun restart() { prefs.edit().remove("arenaSaved").commit(); waiting = false; saved = null; threats = null; tinaWhite = tinaGetsWhite(seat); running = false; steps = 0; moves = emptyList(); labels = emptyList(); mood = Mood.CALM; score = 0; voice = Voice(); match = System.currentTimeMillis(); says = openingWords(known, history.size) }
+    fun restart() { prefs.edit().remove("arenaSaved").commit(); waiting = false; saved = null; threats = null; tinaWhite = tinaGetsWhite(seat); running = false; steps = 0; moves = emptyList(); labels = emptyList(); mood = Mood.CALM; score = 0; voice = Voice(history.size); match = System.currentTimeMillis(); says = openingWords(known, history.size) }
     val white = if (tinaWhite) "Chery Tina" else "Stockfish"
     val black = if (tinaWhite) "Stockfish" else "Chery Tina"
     val result = if (board.isMated) (if (moves.size % 2 == 1) "1-0" else "0-1") else "1/2-1/2"

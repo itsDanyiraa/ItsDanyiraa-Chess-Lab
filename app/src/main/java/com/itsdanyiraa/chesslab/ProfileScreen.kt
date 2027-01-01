@@ -165,6 +165,18 @@ fun ProfileScreen(onMenu: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Stat("${stats.streak}", "Current streak"); Stat("${stats.bestStreak}", "Best streak"); Stat("${stats.games}", "Games vs Tina")
                 }
+                val progress = remember {
+                    growth(mistakeThemes(learned) { g ->
+                        val file = java.io.File(context.filesDir, "analysis/${g.time}.txt")
+                        if (file.exists()) decodeAnalysis(g.moves, file.readText()) else null
+                    }).mapIndexedNotNull { i, w -> growthWords(w, i)?.let { w to it } }.take(4)
+                }
+                if (progress.isNotEmpty()) Panel("Your progress") {
+                    progress.forEach { (w, words) ->
+                        Text(words)
+                        Text("${w.games} of ${w.total} analysed games", style = MaterialTheme.typography.labelSmall, color = lilac)
+                    }
+                }
                 Text("What Tina remembers", style = MaterialTheme.typography.titleMedium, color = lilac)
                 val known = remember { habits(learned) }
                 if (known.isEmpty()) Text("I need to see a habit in at least three games before I trust it.")

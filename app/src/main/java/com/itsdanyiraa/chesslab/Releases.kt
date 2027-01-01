@@ -8,6 +8,9 @@ data class Release(val version: String, val date: String, val added: String = ""
 }
 
 val releases = listOf(
+    Release("4.0.3", "1 January 2027", added = "Your progress section in Profile.",
+        improved = "Tina repeats herself less from one game to the next.",
+        engine = "Tina explains new doubled and isolated pawns.\nArena habits from full-strength matches are kept apart from older ones."),
     Release("4.0.2", "1 January 2027", added = "Change Log in Settings.\nContinue or discard an interrupted Arena match.",
         improved = "The Arena pauses when you leave the app."),
     Release("4.0.1", "1 January 2027", engine = "Both Arena players now use the same full strength.\nArrows show protectors and pieces working together."),

@@ -1,0 +1,71 @@
+package com.itsdanyiraa.chesslab
+
+import com.github.bhlangonijr.chesslib.Square
+
+/** A weakness seen in analysed games. Confidence counts games, never single moves. */
+data class Weakness(val theme: String, val games: Int, val total: Int, val confidence: String, val status: String)
+
+/** `played` holds the verified mistake themes of each analysed game, oldest first. */
+fun growth(played: List<Set<String>>): List<Weakness> = played.flatten().distinct().map { theme ->
+    val seen = played.count { theme in it }
+    val recent = played.takeLast(5)
+    val lately = recent.count { theme in it }
+    val earlier = played.dropLast(5).takeLast(10)
+    val before = if (earlier.isEmpty()) 0.0 else earlier.count { theme in it }.toDouble() / earlier.size
+    val now = lately.toDouble() / recent.size
+    val status = when {
+        earlier.size >= 3 && before >= 0.4 && now <= before / 2 -> "improving"
+        earlier.size >= 3 && now >= before + 0.3 -> "getting worse"
+        else -> "ongoing"
+    }
+    val confidence = if (seen >= 5 && lately >= 2) "high" else if (seen >= 3) "medium" else "low"
+    Weakness(theme, seen, played.size, confidence, status)
+}.sortedByDescending { it.games }
+
+private val plain = mapOf("hanging" to "leaving pieces loose", "defender" to "moving a defender away", "fork" to "forks",
+    "pin" to "pins", "skewer" to "skewers", "discovered" to "discovered attacks", "mate" to "king safety",
+    "missed mate" to "spotting checkmates", "material" to "counting exchanges", "missed fork" to "finding forks",
+    "missed pin" to "finding pins")
+
+/** Said in Tina's words, and only with enough games behind it. */
+fun growthWords(w: Weakness, turn: Int): String? {
+    if (w.confidence == "low") return null
+    val what = plain[w.theme] ?: w.theme
+    val lines = when (w.status) {
+        "improving" -> listOf("You're getting much better at $what. That's real progress.", "I've noticed $what troubles you less now.",
+            "Remember how often $what caught you? Not so much lately.")
+        "getting worse" -> listOf("Lately $what has been creeping back in. Let's watch for it.", "We should spend some time on $what again.")
+        else -> listOf("Something to work on together: $what.", "I still see $what coming up. One careful look before moving will help.",
+            "Our next project is $what.")
+    }
+    return lines[turn % lines.size]
+}
+
+/** Each analysed game's mistake themes for your side. */
+fun mistakeThemes(games: List<Record>, plies: (Record) -> List<Ply>?): List<Set<String>> = games.sortedBy { it.time }.mapNotNull { g ->
+    val colour = if (g.white == "You") 0 else if (g.black == "You") 1 else return@mapNotNull null
+    val found = plies(g) ?: return@mapNotNull null
+    found.indices.filter { it % 2 == colour && found[it].label in badLabels }
+        .mapNotNull { advise(g.moves.take(it + 1), found[it]).theme }.toSet()
+}
+
+/** A pawn weakness the last move has just created, for either colour. */
+fun structure(past: List<String>, uci: String): String? {
+    val before = boardOf(past)
+    val after = boardOf(past + uci)
+    fun files(b: com.github.bhlangonijr.chesslib.Board, side: String) =
+        Square.entries.filter { it.name != "NONE" && b.getPiece(it).name == "${side}_PAWN" }.map { it.ordinal % 8 }
+    fun doubled(f: List<Int>) = f.groupingBy { it }.eachCount().filter { it.value > 1 }.keys
+    fun lonely(f: List<Int>) = f.toSet().filter { it - 1 !in f && it + 1 !in f }.toSet()
+    for ((side, name) in listOf("WHITE" to "White", "BLACK" to "Black")) {
+        (doubled(files(after, side)) - doubled(files(before, side))).firstOrNull()?.let {
+            return "$name now has doubled pawns on the ${'a' + it}-file. They can't protect each other, so they can become a target."
+        }
+    }
+    for ((side, name) in listOf("WHITE" to "White", "BLACK" to "Black")) {
+        (lonely(files(after, side)) - lonely(files(before, side))).firstOrNull { it in files(before, side) }?.let {
+            return "$name's pawn on the ${'a' + it}-file is now isolated, with no neighbouring pawn to guard it."
+        }
+    }
+    return null
+}

@@ -96,7 +96,7 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
     val earlierSlips = remember { pastSlips(if (ai) since(loadGames(context), prefs.getLong("memorySince", 0)) else emptyList()) }
     val recalled = remember { mutableSetOf<String>() }
     val tina = remember { Persona() }
-    val voice = remember { Voice() }
+    val voice = remember { Voice(loadGames(context).size) }
     LaunchedEffect(history) { inbox.moved(history.split(" ").count { it.isNotEmpty() }) }
     // At most two memories a game, and only about your own move.
     LaunchedEffect(history) {

@@ -9,13 +9,13 @@ import com.github.bhlangonijr.chesslib.Square
 fun arenaTurned(tinaWhite: Boolean) = !tinaWhite
 
 /** Rotates her wording and keeps a lesson from coming back too soon. One per exhibition game. */
-class Voice {
+class Voice(private val start: Int = 0) {
     private val used = HashMap<String, Int>()
     private val taught = HashMap<String, Int>()
     var spokeAt = -99
 
     fun pick(key: String, vararg options: String): String {
-        val n = used.getOrDefault(key, 0)
+        val n = used.getOrDefault(key, start)
         used[key] = n + 1
         return options[n % options.size]
     }

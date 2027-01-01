@@ -4,15 +4,15 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /** One finished Arena match. score is Tina's: 1, 0.5 or 0. rating is hers after it. */
-data class Bout(val id: Long, val score: Double, val rating: Int, val change: Int, val habits: List<String>) {
-    fun encode() = "$id:$score:$rating:$change:${habits.joinToString("+")}"
+data class Bout(val id: Long, val score: Double, val rating: Int, val change: Int, val habits: List<String>, val config: String = "") {
+    fun encode() = "$id:$score:$rating:$change:${habits.joinToString("+")}" + if (config.isEmpty()) "" else ":$config"
 }
 
 const val ARENA_START = 1800
 
 fun bouts(text: String?): List<Bout> = text.orEmpty().split(";").mapNotNull {
     val p = it.split(":")
-    runCatching { Bout(p[0].toLong(), p[1].toDouble(), p[2].toInt(), p[3].toInt(), p[4].split("+").filter { h -> h.isNotEmpty() }) }.getOrNull()
+    runCatching { Bout(p[0].toLong(), p[1].toDouble(), p[2].toInt(), p[3].toInt(), p[4].split("+").filter { h -> h.isNotEmpty() }, p.getOrElse(5) { "" }) }.getOrNull()
 }
 
 fun arenaRating(history: List<Bout>) = history.lastOrNull()?.rating ?: ARENA_START
@@ -24,11 +24,11 @@ fun eloChange(mine: Int, theirs: Int, score: Double, k: Int = 32) =
     (k * (score - 1.0 / (1.0 + 10.0.pow((theirs - mine) / 400.0)))).roundToInt()
 
 /** A match counts once. Only call this for a game that reached a real ending. */
-fun recordBout(history: List<Bout>, id: Long, score: Double, habits: List<String>): List<Bout> {
+fun recordBout(history: List<Bout>, id: Long, score: Double, habits: List<String>, config: String = ""): List<Bout> {
     if (history.any { it.id == id }) return history
     val rating = arenaRating(history)
     val change = eloChange(rating, rivalRating(rating), score)
-    return (history + Bout(id, score, rating + change, change, habits)).takeLast(200)
+    return (history + Bout(id, score, rating + change, change, habits, config)).takeLast(200)
 }
 
 /** What one colour did in one game, found by replaying the moves. */
@@ -58,15 +58,20 @@ fun opponentHabits(moves: List<String>, white: Boolean): List<String> {
 data class Tendency(val name: String, val games: Int, val total: Int, val confidence: String, val trend: String, val last: Long)
 
 /** Needs three games and at least four in ten. */
-fun tendencies(history: List<Bout>): List<Tendency> = history.flatMap { it.habits }.distinct().mapNotNull { name ->
+fun comparable(history: List<Bout>) = history.filter { it.config == FULL }.let { if (it.size >= 3) it else history }
+
+const val FULL = "sf18-full"
+
+fun tendencies(all: List<Bout>): List<Tendency> = comparable(all).let { history -> history.flatMap { it.habits }.distinct().mapNotNull { name ->
     val seen = history.filter { name in it.habits }
     if (seen.size < 3 || seen.size * 10 < history.size * 4) return@mapNotNull null
+    val fresh = history.takeLast(5).any { name in it.habits }
     val half = history.size / 2
     fun share(list: List<Bout>) = if (list.isEmpty()) 0.0 else list.count { name in it.habits }.toDouble() / list.size
     val shift = share(history.drop(half)) - share(history.take(half))
-    Tendency(name, seen.size, history.size, if (seen.size >= 8) "high" else if (seen.size >= 5) "medium" else "low",
+    Tendency(name, seen.size, history.size, if (!fresh) "low" else if (seen.size >= 8) "high" else if (seen.size >= 5) "medium" else "low",
         if (shift > 0.2) "more often" else if (shift < -0.2) "less often" else "steady", seen.last().id)
-}.sortedByDescending { it.games }
+}.sortedByDescending { it.games } }
 
 /** The side Tina should guard. */
 fun guardWing(known: List<Tendency>): String? = known.firstNotNullOfOrNull {
