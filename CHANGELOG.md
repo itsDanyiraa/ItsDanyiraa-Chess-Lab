@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.0.2
+- Change Log screen in Settings.
+- Arena matches are saved after every move and can be continued or discarded; the Arena pauses in the background.
+
 ## 4.0.1
 - Arena: Stockfish now plays with the same full-strength search as Tina. The Stockfish setting is removed.
 - Arena: the description reads "Tina plays at her full strength."

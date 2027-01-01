@@ -1,0 +1,26 @@
+package com.itsdanyiraa.chesslab
+
+/** Add each new version at the top. Separate several items with a new line. */
+data class Release(val version: String, val date: String, val added: String = "", val improved: String = "",
+    val fixed: String = "", val engine: String = "") {
+    fun sections() = listOf("New Features" to added, "Improvements" to improved, "Bug Fixes" to fixed,
+        "Engine & Coaching" to engine).filter { it.second.isNotEmpty() }.map { it.first to it.second.split("\n") }
+}
+
+val releases = listOf(
+    Release("4.0.2", "1 January 2027", added = "Change Log in Settings.\nContinue or discard an interrupted Arena match.",
+        improved = "The Arena pauses when you leave the app."),
+    Release("4.0.1", "1 January 2027", engine = "Both Arena players now use the same full strength.\nArrows show protectors and pieces working together."),
+    Release("3.9.0", "1 January 2027", added = "Settings screen, Profile button and Rivalry history.",
+        engine = "Opponents below 1320 play more sensibly and slip less often."),
+    Release("3.8.0", "1 January 2027", added = "Open source licences screen.", fixed = "Mistakes are credited to whoever actually made them."),
+    Release("3.7.2", "1 January 2027", engine = "Tina links what just happened to your earlier games."),
+    Release("3.7.0", "1 January 2027", improved = "New name, CT Chess Lab, with a new app icon.\nFresh designs for saved games, summary, profile and endgames."),
+    Release("3.6.0", "1 January 2027", engine = "Tina reacts to surprises and threats she overlooked."),
+    Release("3.5.0", "31 December 2026", added = "Random colour for Tina in the Arena.", engine = "More coaching arrows.",
+        fixed = "Tina no longer calls Stockfish \"you\"."),
+    Release("3.4.0", "31 December 2026", engine = "Tina explains important Arena moves with arrows before playing them.", fixed = "Tina's Arena rating is easy to see."),
+    Release("3.3.0", "31 December 2026", added = "Arena rating and match history.", engine = "Tina learns Stockfish's habits."),
+    Release("3.2.0", "31 December 2026", engine = "Clearer Arena explanations, including Tina's own mistakes."),
+    Release("3.1.0", "31 December 2026", added = "Tina's Arena and Endgame Training."),
+    Release("3.0.0", "31 December 2026", added = "Lessons and highlights after a game.\nA warning before Undo makes a game unrated."))

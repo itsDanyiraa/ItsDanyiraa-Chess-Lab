@@ -82,7 +82,8 @@ fun App() {
         if (screen == "menu") Brush.verticalGradient(listOf(Night, Color(0xFF150B2B), Night))
         else Brush.verticalGradient(listOf(Color(0xFF151A3A), Color(0xFF2A1650), Color(0xFF0B0D1A))))) {
         if (screen == "backup") BackupScreen { screen = "settings" }
-        else if (screen == "settings") SettingsScreen({ screen = "menu" }, { screen = "backup" }, { screen = "licenses" })
+        else if (screen == "settings") SettingsScreen({ screen = "menu" }, { screen = "backup" }, { screen = "licenses" }, { screen = "changelog" })
+        else if (screen == "changelog") ChangelogScreen { screen = "settings" }
         else if (screen == "puzzles") PuzzleScreen { screen = "menu" }
         else if (screen == "profile") ProfileScreen { screen = "menu" }
         else if (screen == "review") ReviewScreen { screen = "menu" }
@@ -144,7 +145,7 @@ fun App() {
                     }
                     Tile("\u265F\uFE0E  Local 2 players / Free practice", Modifier.fillMaxWidth()) { start(false, true) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Tile("Tina's Arena", Modifier.weight(1f)) { screen = "arena" }
+                        Tile(if (prefs.contains("arenaSaved")) "Tina's Arena \u00b7 continue match" else "Tina's Arena", Modifier.weight(1f)) { screen = "arena" }
                         Tile("Endgame training", Modifier.weight(1f)) { screen = "endgame" }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

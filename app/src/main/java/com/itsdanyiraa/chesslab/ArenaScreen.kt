@@ -26,20 +26,32 @@ fun ArenaScreen(onMenu: () -> Unit) {
     var history by remember { mutableStateOf(bouts(prefs.getString("arena", ""))) }
     // Tina's memory reset also forgets what she learned about Stockfish; ratings stay.
     val known = remember(history) { tendencies(history.filter { it.id > prefs.getLong("memorySince", 0) }) }
-    var match by remember { mutableStateOf(System.currentTimeMillis()) }
-    var moves by remember { mutableStateOf(listOf<String>()) }
+    var saved by remember { mutableStateOf(resume(prefs.getString("arenaSaved", null))) }
+    // A saved match waits here until you choose to continue or discard it.
+    var waiting by remember { mutableStateOf(saved != null) }
+    var match by remember { mutableStateOf(saved?.match ?: System.currentTimeMillis()) }
+    var moves by remember { mutableStateOf(saved?.moves ?: listOf<String>()) }
     var running by remember { mutableStateOf(false) }
     var steps by remember { mutableStateOf(0) }
-    var auto by remember { mutableStateOf(true) }
-    var pace by remember { mutableStateOf(1) }
-    var seat by remember { mutableStateOf(2) }
-    var tinaWhite by remember { mutableStateOf(tinaGetsWhite(2)) }
-    var score by remember { mutableStateOf(0) }
+    var auto by remember { mutableStateOf(saved?.auto ?: true) }
+    var pace by remember { mutableStateOf(saved?.pace ?: 1) }
+    var seat by remember { mutableStateOf(saved?.seat ?: 2) }
+    var tinaWhite by remember { mutableStateOf(saved?.tinaWhite ?: tinaGetsWhite(2)) }
+    var score by remember { mutableStateOf(saved?.score ?: 0) }
     var says by remember { mutableStateOf(openingWords(known, history.size)) }
+    // Leaving the app pauses the match.
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) { running = false; steps = 0 }
+        }
+        owner.lifecycle.addObserver(watch)
+        onDispose { owner.lifecycle.removeObserver(watch) }
+    }
     var review by remember { mutableStateOf<Record?>(null) }
     var failed by remember { mutableStateOf(false) }
     var mood by remember { mutableStateOf(Mood.CALM) }
-    var labels by remember { mutableStateOf(listOf<String>()) }
+    var labels by remember { mutableStateOf(saved?.labels ?: listOf<String>()) }
     var voice by remember { mutableStateOf(Voice()) }
     val board = boardOf(moves)
     val over = isOver(board) || moves.size >= 300
@@ -142,11 +154,16 @@ fun ArenaScreen(onMenu: () -> Unit) {
                     else if (announced) says = listOf("There it is.", "Done. Let's see the reply.", "That's the one.")[turn % 3]
                 } else if (text.isNotEmpty()) says = text
             }
+            // One write holds both the result and the saved match, so neither can happen twice.
+            val edit = prefs.edit()
             if (isOver(position)) {
                 val result = if (!position.isMated) 0.5 else if (tinaTurn) 1.0 else 0.0
                 history = recordBout(history, match, result, opponentHabits(next, !tinaWhite))
-                prefs.edit().putString("arena", history.joinToString(";") { it.encode() }).commit()
+                edit.putString("arena", history.joinToString(";") { it.encode() })
             }
+            if (isOver(position) || next.size >= 300) edit.remove("arenaSaved")
+            else edit.putString("arenaSaved", Suspended(match, tinaWhite, seat, auto, pace, after, next, labels + told.first).encode())
+            edit.commit()
             reaction?.let {
                 says = it.text
                 mood = it.mood
@@ -160,7 +177,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
         catch (e: Exception) { failed = true; running = false }
     }
 
-    fun restart() { threats = null; tinaWhite = tinaGetsWhite(seat); running = false; steps = 0; moves = emptyList(); labels = emptyList(); mood = Mood.CALM; score = 0; voice = Voice(); match = System.currentTimeMillis(); says = openingWords(known, history.size) }
+    fun restart() { prefs.edit().remove("arenaSaved").commit(); waiting = false; saved = null; threats = null; tinaWhite = tinaGetsWhite(seat); running = false; steps = 0; moves = emptyList(); labels = emptyList(); mood = Mood.CALM; score = 0; voice = Voice(); match = System.currentTimeMillis(); says = openingWords(known, history.size) }
     val white = if (tinaWhite) "Chery Tina" else "Stockfish"
     val black = if (tinaWhite) "Stockfish" else "Chery Tina"
     val result = if (board.isMated) (if (moves.size % 2 == 1) "1-0" else "0-1") else "1/2-1/2"
@@ -189,8 +206,15 @@ fun ArenaScreen(onMenu: () -> Unit) {
                 else "${if (moves.size % 2 == 0) white else black} to move" + if (running) "" else " (paused)",
                 style = MaterialTheme.typography.titleMedium)
             Row(verticalAlignment = Alignment.CenterVertically) { Portrait(104, mood.title); Text(says, Modifier.padding(start = 8.dp)) }
+            if (waiting) {
+                Text("You have an unfinished match, ${moves.size} moves in.", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { waiting = false; says = "Right where we left off."; if (auto) running = true }) { Text("Continue match") }
+                    TextButton(onClick = { restart() }) { Text("Discard") }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Button(enabled = !over && !failed, onClick = { if (auto) running = !running else { running = true; steps = moves.size + 1 } }) {
+                Button(enabled = !over && !failed && !waiting, onClick = { if (auto) running = !running else { running = true; steps = moves.size + 1 } }) {
                     Text(if (!auto) "Next move" else if (running) "Pause" else if (moves.isEmpty()) "Start" else "Resume") }
                 TextButton(onClick = { restart() }) { Text("Restart") }
                 TextButton(enabled = moves.isNotEmpty(), onClick = { running = false; review = Record(System.currentTimeMillis(), white, black, if (over) result else "*", moves) }) {
