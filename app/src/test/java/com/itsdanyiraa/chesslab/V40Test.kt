@@ -27,7 +27,7 @@ class V40Test {
     }
 
     @Test fun outpostIsFoundAndDescribed() {
-        val feature = features(boardOf("e2e4 a7a6 b1c3 a6a5 c3d5".split(" "))).first { it.key == "outpost" }
+        val feature = features(boardOf("e2e4 c7c5 b1c3 e7e5 c3d5".split(" "))).first { it.key == "outpost" }
         assertEquals("D5", feature.square.name)
         assertTrue("d5" in describe(feature, feature.side, 0))
     }

@@ -167,7 +167,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
                     MarkCanvas(marksNow.second, arenaTurned(tinaWhite), Modifier.size(cell * 8))
             }
         }
-        Text("Chery Tina · rating $rating" + (history.lastOrNull()?.let { "  (${if (it.change >= 0) "+" else ""}${it.change})" } ?: ""),
+        Text("Chery Tina · full strength",
             style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         }
     }
