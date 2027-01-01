@@ -26,8 +26,19 @@ jobs:
           tar xf sf.tar
           install -D stockfish/stockfish-android-armv8 app/src/main/jniLibs/arm64-v8a/libstockfish.so
           install -D stockfish/Copying.txt app/src/main/assets/stockfish-GPLv3.txt
+          (cd stockfish/src && sh ../scripts/net.sh)
+          tar czf stockfish-corresponding-source.tar.gz --exclude=stockfish/stockfish-android-armv8 stockfish
 
       - run: gradle testDebugUnitTest assembleDebug --stacktrace
+
+      - run: gradle :app:dependencies --configuration debugRuntimeClasspath > dependencies.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stockfish-corresponding-source
+          path: |
+            stockfish-corresponding-source.tar.gz
+            dependencies.txt
 
       - uses: actions/upload-artifact@v4
         with:
