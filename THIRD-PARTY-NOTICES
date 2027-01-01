@@ -1,0 +1,32 @@
+CT Chess Lab - third-party notices
+
+STOCKFISH 18 (chess engine)
+Copyright (C) 2004-2026 The Stockfish developers (see Stockfish-AUTHORS.txt)
+License: GNU GPL version 3 or later, https://www.gnu.org/licenses/gpl-3.0.html (full text: GPL-3.0.txt)
+Use: official Android armv8 build from release sf_18, run as a separate process and spoken to over UCI.
+Modified: no; the file is only renamed to libstockfish.so.
+Includes networks nn-c288c895ea92.nnue and nn-37f18f62d772.nnue.
+Source code: https://github.com/official-stockfish/Stockfish/tree/sf_18
+The build of this app also publishes the source and networks as "stockfish-corresponding-source", next to the APK.
+Stockfish comes with no warranty. You may redistribute it under the GPL.
+
+CHESSLIB 1.3.4 (chess rules)
+Copyright: bhlangonijr and contributors, https://github.com/bhlangonijr/chesslib
+License: Apache 2.0, https://www.apache.org/licenses/LICENSE-2.0 (full text: Apache-2.0.txt). Modified: no.
+
+APACHE COMMONS LANG 3.12.0 (used by chesslib)
+Apache Commons Lang, Copyright 2001-2021 The Apache Software Foundation
+This product includes software developed at The Apache Software Foundation (https://www.apache.org/).
+License: Apache 2.0, https://www.apache.org/licenses/LICENSE-2.0 (full text: Apache-2.0.txt). Modified: no.
+
+ANDROIDX AND JETPACK COMPOSE (user interface)
+Compose BOM 2024.12.01 including material3; activity-compose 1.9.3; and their AndroidX dependencies.
+Copyright The Android Open Source Project
+License: Apache 2.0, https://www.apache.org/licenses/LICENSE-2.0 (full text: Apache-2.0.txt). Modified: no.
+
+KOTLIN STANDARD LIBRARY 2.0.21 AND KOTLINX.COROUTINES
+Copyright JetBrains s.r.o. and contributors
+License: Apache 2.0, https://www.apache.org/licenses/LICENSE-2.0 (full text: Apache-2.0.txt). Modified: no.
+
+Test and build only, not shipped in the app: JUnit 4.13.2 (Eclipse Public License 1.0), Android Gradle Plugin 8.7.3, Gradle 8.9.
+Exact transitive versions: see dependencies.txt published by each build.

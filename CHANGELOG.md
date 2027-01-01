@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.8.0
+- Summary headings are now Your Mistake, Tina's Mistake and Stockfish's Mistake; lessons name the actual mover.
+- Third-party notices, licence texts, Stockfish source and an in-app licences screen. The build publishes the engine's corresponding source.
+
 ## 3.7.2
 - Coaching: during a game against her, Tina connects what just happened to your saved games (loose pieces, repeated knight moves, knights on the rim, missed free pieces). Each needs three earlier games, and she speaks only after the fact.
 - Engines: a move that only goes back and forth is replaced when the engine rates another at least as highly. Perpetual checks and repetitions that save a worse game are kept. Applies to Engine vs Engine and to Tina at 1320 and above.

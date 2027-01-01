@@ -338,7 +338,7 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
                     val talkScroll = rememberScrollState()
                     LaunchedEffect(talk) { talkScroll.scrollTo(0) }
                     Column(Modifier.verticalScroll(talkScroll).padding(8.dp)) {
-                        Text("Chery Tina", style = MaterialTheme.typography.titleSmall)
+                        Text("Tina", style = MaterialTheme.typography.titleSmall)
                         Text(if (gameElo > 0) "Matched strength $gameElo" else level.label, style = MaterialTheme.typography.labelSmall,
                             color = Color(mood.color))
                         Crossfade(talk, animationSpec = tween(300), label = "talk") { Text(it, style = MaterialTheme.typography.bodyMedium) }

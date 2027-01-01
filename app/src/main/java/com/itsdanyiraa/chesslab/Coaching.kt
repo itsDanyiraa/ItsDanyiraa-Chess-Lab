@@ -46,8 +46,13 @@ private fun pick(n: Int, vararg lines: String) = lines[n % lines.size]
 private const val TINA = "Chery Tina"
 
 /** Rewrites "your" so that it always points at whoever made the move. */
+/** Heading for one side's lessons. */
+fun mistakeLabel(name: String) = if (name == "You") "Your Mistake" else if (name == TINA) "Tina's Mistake" else "$name's Mistake"
+
+private fun short(name: String) = if (name == TINA) "Tina" else name
+
 private fun voiced(text: String, owner: String) = if (owner == "You") text else {
-    val word = if (owner == TINA) "my" else "their"
+    val word = if (owner == TINA) "Tina's" else "$owner's"
     text.replace(Regex("\\byour\\b"), word).replace(Regex("\\bYour\\b"), word.replaceFirstChar { it.uppercase() })
 }
 
@@ -58,12 +63,12 @@ fun advise(moves: List<String>, ply: Ply, owner: String = "You"): Advice {
     val san = sanOf(moves).last()
     val after = boardOf(moves)
     val tina = owner == TINA
-    val ends = if (owner == "You") "you end up" else if (tina) "I end up" else "$owner ends up"
+    val ends = if (owner == "You") "you end up" else if (tina) "Tina ends up" else "$owner ends up"
     fun said(theme: String?, text: String) = Advice(theme, voiced(text, owner))
     if (after.isMated) return said(null, "$san is checkmate. " + pick(n, "Nothing left to answer it.", "The king has no way out."))
     val best = if (ply.best.isEmpty()) "" else sanOf(past + ply.best).last()
     if (ply.label in badLabels) {
-        val open = if (tina) pick(n, "That was my mistake.", "I got this one wrong.", "This one is on me.", "I have to own this.")
+        val open = if (tina) pick(n, "That was Tina's mistake.", "Tina got this one wrong.", "This one is on Tina.", "Tina has to own this one.")
             else pick(n, "Oh, careful.", "Hmm, let's look at this one.", "This is worth learning from.", "Wait a moment.")
         val reasons = if (ply.best.isNotEmpty() && ply.best != moves.last()) why(past, ply.best) else emptyList()
         val tail = if (best.isEmpty() || ply.best == moves.last()) "" else
@@ -93,11 +98,11 @@ fun advise(moves: List<String>, ply: Ply, owner: String = "You"): Advice {
             "Think about which piece was doing the least here."))
     }
     val praise = if (tina) when (ply.label) {
-        "Brilliant" -> "I sacrificed here, and it holds up."
-        "Great" -> "I'm pleased with this one: my other moves were much weaker."
-        "Book" -> "I stayed in known opening territory."
-        "Best" -> pick(n, "That was the engine's first choice, and mine.", "I found the top move here.")
-        else -> pick(n, "A sound move from me.", "I kept it solid here.")
+        "Brilliant" -> "Tina sacrificed here, and it holds up."
+        "Great" -> "A strong choice by Tina: the other moves were much weaker."
+        "Book" -> "Tina stayed in known opening territory."
+        "Best" -> pick(n, "Tina matched the engine's first choice.", "Tina found the top move here.")
+        else -> pick(n, "A sound move by Tina.", "Tina kept it solid here.")
     } else when (ply.label) {
         "Brilliant" -> "Brilliant! A real sacrifice that holds up."
         "Great" -> "Great find. The alternatives were much weaker."
@@ -127,7 +132,7 @@ fun insight(moves: List<String>, plies: List<Ply>, colour: Int, owner: String = 
     val again = themes.filterValues { it >= 2 }.maxByOrNull { it.value }
     val missed = own.count { plies[it].label == "Missed Win" }
     val main = again?.key ?: themes.maxByOrNull { it.value }?.key
-    val whose = if (owner == "You") "Your game." else if (owner == TINA) "My own game." else "$owner's game."
+    val whose = if (owner == "You") "Your game." else "${short(owner)}'s game."
     return "$whose\n" + voiced("Done well: $good of ${own.size} moves were excellent or better.\n" +
         (if (again != null) "Recurring: ${again.key} problems, ${again.value} times.\n" else "No single mistake repeated.\n") +
         (if (missed > 0) "Missed chances: $missed.\n" else "") +
@@ -176,9 +181,9 @@ fun lessons(moves: List<String>, plies: List<Ply>, colour: Int, owner: String = 
             val learn = focus[advice.theme] ?: focus[kind]
                 ?: habitAdvice[kind]?.let { "Before each move, look for $it on both sides." }
                 ?: "Compare at least two candidate moves before choosing."
-            val who = if (owner == "You") "You" else if (owner == TINA) "I" else owner
+            val who = short(owner)
             i to "$who played ${sanOf(moves.take(i + 1)).last()}. ${advice.text}\n" +
-                (if (owner == TINA) "What I should do: " else "Take away: ") + voiced(learn, owner)
+                "Take away: " + voiced(learn, owner)
         }
 
 /** A strong move of this colour with a tactic verified on the board. */

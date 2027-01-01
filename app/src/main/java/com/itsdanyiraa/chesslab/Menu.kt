@@ -85,6 +85,7 @@ fun App() {
         else if (screen == "puzzles") PuzzleScreen { screen = "menu" }
         else if (screen == "profile") ProfileScreen { screen = "menu" }
         else if (screen == "review") ReviewScreen { screen = "menu" }
+        else if (screen == "licenses") LicensesScreen { screen = "menu" }
         else if (screen == "arena") ArenaScreen { screen = "menu" }
         else if (screen == "endgame") EndgameScreen { screen = "menu" }
         else if (screen != "menu") GameScreen(screen == "ai", { screen = "review" }) { screen = "menu" }
@@ -150,6 +151,7 @@ fun App() {
                         Tile("Profile & rival history", Modifier.weight(1f)) { screen = "profile" }
                         Tile("Backup & restore", Modifier.weight(1f)) { screen = "backup" }
                     }
+                    TextButton(onClick = { screen = "licenses" }) { Text("Open source licenses") }
                 }
             }
         }

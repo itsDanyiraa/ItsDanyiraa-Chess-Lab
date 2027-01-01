@@ -13,14 +13,14 @@ class V372Test {
         val plies = blunder.indices.map { ply(if (it == 4) "Blunder" else "Good") }
         assertTrue(lessons(blunder, plies, 0).single().second.startsWith("You played"))
         val hers = lessons(blunder, plies, 0, "Chery Tina").single().second
-        assertTrue(hers, hers.startsWith("I played") && "You played" !in hers && !Regex("\\byour\\b").containsMatchIn(hers))
+        assertTrue(hers, hers.startsWith("Tina played") && "You played" !in hers && !Regex("\\byour\\b").containsMatchIn(hers))
         assertTrue(lessons(blunder, plies, 0, "Stockfish").single().second.startsWith("Stockfish played"))
     }
 
     @Test fun tinaOwnsHerMistake() {
         val text = advise(blunder, ply("Blunder"), "Chery Tina").text
-        assertTrue(text, listOf("my mistake", "I got", "on me", "own this").any { it in text })
-        assertTrue(insight(blunder, blunder.indices.map { ply("Good") }, 0, "Chery Tina").startsWith("My own game."))
+        assertTrue(text, "Tina" in text)
+        assertTrue(insight(blunder, blunder.indices.map { ply("Good") }, 0, "Chery Tina").startsWith("Tina's game."))
     }
 
     @Test fun aPieceGoingBackAndForthIsReplacedOnlyByAnEqualMove() {

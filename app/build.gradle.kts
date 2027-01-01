@@ -10,8 +10,8 @@ android {
         applicationId = "com.itsdanyiraa.chesslab"
         minSdk = 26
         targetSdk = 35
-        versionCode = 41
-        versionName = "3.7.2"
+        versionCode = 42
+        versionName = "3.8.0"
     }
     signingConfigs { getByName("debug") { storeFile = file("debug.keystore") } }
     defaultConfig { ndk { abiFilters += "arm64-v8a" } }

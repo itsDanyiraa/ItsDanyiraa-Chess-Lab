@@ -301,7 +301,7 @@ private fun Summary(game: Record, plies: List<Ply>, side: Int, category: String,
         .sortedBy { if (names[it] == "You") 0 else 1 }.forEach { c ->
             val name = names[c]
             val learn = remember(game, plies, c) { lessons(game.moves, plies, c, name) }
-            Text(if (name == "You") "For you" else if (name == "Chery Tina") "My own mistakes" else "$name's mistakes",
+            Text(mistakeLabel(name),
                 style = MaterialTheme.typography.titleSmall)
             if (learn.isEmpty()) Text("No costly mistake here.")
             learn.forEach { (i, text) ->
