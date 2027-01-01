@@ -4,7 +4,7 @@ import com.github.bhlangonijr.chesslib.Square
 
 /** One thing to show: the position it belongs to and the arrows ("e2e4") or circles ("e4") on it. */
 data class Step(val title: String, val san: String, val moves: List<String>, val marks: List<String>, val colour: Long,
-    val follow: List<String> = emptyList())
+    val follow: List<String> = emptyList(), val note: String = "")
 
 private fun at(s: Square) = s.name.lowercase()
 
@@ -33,6 +33,11 @@ fun steps(line: List<String>, label: String, best: String, reply: String): List<
     if (label !in badLabels) {
         val marks = targets(line)
         if (marks.isNotEmpty()) found.add(Step("Show the idea", sanOf(line).last(), line, marks, 0xD026A69A))
+        planAfter(line)?.let {
+            val mover = boardOf(line).sideToMove.flip()
+            found.add(Step("Plan: ${it.key}", it.square.name.lowercase(), line, listOf(it.square.name.lowercase()),
+                0xD0FFD54F, note = describe(it, mover, line.size / 2)))
+        }
         return found
     }
     hanging(board)?.let { (name, square) ->

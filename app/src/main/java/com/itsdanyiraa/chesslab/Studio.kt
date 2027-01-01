@@ -171,6 +171,7 @@ fun Studio(game: Record, onBack: () -> Unit) {
         if (step != null && step.follow.isNotEmpty()) Text(
             (if (step.title.startsWith("Better")) "Purple: the recommended move" else "Red: the expected reply") + " · Amber: what it would then attack",
             style = MaterialTheme.typography.labelSmall)
+        if (step != null && step.note.isNotEmpty()) Text(step.note, style = MaterialTheme.typography.bodyMedium)
         if (step != null && step.moves != line) Text("Showing the position before the move",
             style = MaterialTheme.typography.labelSmall)
         }

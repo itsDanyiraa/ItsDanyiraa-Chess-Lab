@@ -31,6 +31,8 @@ private fun traits(game: Record): Set<String>? {
         val piece = board.getPiece(legal.from).name
         board.doMove(legal)
         if (i % 2 != colour) continue
+        if (i >= 20) features(board).filter { it.side != board.sideToMove && (it.key == "isolated" || it.key == "backward") }
+            .forEach { found.add("pawns:" + it.key) }
         val rank = move[3] - '1'
         val forward = if (colour == 0) rank else 7 - rank
         if (i >= 8 && forward >= 3) { if (move[2] >= 'f') king++; if (move[2] <= 'c') queen++ }
@@ -72,6 +74,9 @@ fun habits(records: List<Record>): List<Habit> {
 
 fun sentence(habit: Habit, turn: Int): String {
     val options = when {
+        habit.key.startsWith("pawns:") -> habit.key.removePrefix("pawns:").let { listOf(
+            "You often end up with $it pawns. Before a pawn move, check what will support it.",
+            "$it pawns keep appearing in your games. That's worth practising.") }
         habit.key == "kingside" -> listOf("You like pushing on the kingside. I'm watching that side.",
             "Your attacks often head for my kingside. Not for free today.", "Kingside pressure is your style. I've noticed.")
         habit.key == "queenside" -> listOf("You tend to press on the queenside. I'll keep guards there.",

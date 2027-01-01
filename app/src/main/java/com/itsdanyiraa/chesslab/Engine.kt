@@ -67,7 +67,7 @@ class Engine(private val dir: String) {
         if (full.score > 9000 && 10000 - full.score <= level.reach) return full.move
         val weak = level.slack > 0
         val limited = level.limited
-        val options = mapOf("MultiPV" to if (weak) 20 else 1, "UCI_LimitStrength" to limited,
+        val options = mapOf("Threads" to 1, "MultiPV" to if (weak) 20 else 1, "UCI_LimitStrength" to limited,
             "UCI_Elo" to level.elo.coerceIn(1320, 3190))
         val go = if (weak) "depth ${level.depth}" else "movetime ${if (limited) 1000 else 2000}"
         val (best, lines) = search(moves, options, go)
@@ -81,6 +81,11 @@ class Engine(private val dir: String) {
         return humanPick(moves, lines, level.slack) { wary(it, moves, wing) { pool -> pool.first() } }
     }
 
+    /** Arena Tina. No rating, no style filter, no shuffle swap, no shallow override. */
+    @Synchronized
+    fun full(moves: List<String>): String = search(moves,
+        fullStrengthOptions(Runtime.getRuntime().availableProcessors()), FULL_STRENGTH_GO).first
+
     /** See [steadied]. Costs a search only when the move really does go back on itself. */
     @Synchronized
     fun steady(moves: List<String>, chosen: String): String =
@@ -91,7 +96,7 @@ class Engine(private val dir: String) {
     /** Full-strength top lines, cached so a position is only searched once. */
     @Synchronized
     fun top(moves: List<String>): List<Line> = cache.getOrPut(moves.joinToString(" ")) {
-        val (best, lines) = search(moves, mapOf("MultiPV" to 3, "UCI_LimitStrength" to false), "depth 11")
+        val (best, lines) = search(moves, mapOf("Threads" to 1, "MultiPV" to 3, "UCI_LimitStrength" to false), "depth 11")
         lines.ifEmpty { listOf(Line(best, 0)) }
     }
 

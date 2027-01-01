@@ -15,7 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private val strengths = listOf(600, 1000, 1400, 1800, 2200, 2600, 3190)
+private val strengths = listOf(1400, 1800, 2200, 2600, 3000, 3190)
 
 /** Exhibition only: nothing here touches your games, rating or Tina's memory. */
 @Composable
@@ -28,14 +28,12 @@ fun ArenaScreen(onMenu: () -> Unit) {
     // Tina's memory reset also forgets what she learned about Stockfish; ratings stay.
     val known = remember(history) { tendencies(history.filter { it.id > prefs.getLong("memorySince", 0) }) }
     var match by remember { mutableStateOf(System.currentTimeMillis()) }
-    val rating = arenaRating(history)
     // Fixed for the length of a match, so a result can't change the engine mid-game.
-    val target = remember(match) { arenaRating(history).coerceIn(300, 3190) }
+    var target by remember { mutableStateOf(prefs.getInt("arenaOpponent", 1800)) }
     var moves by remember { mutableStateOf(listOf<String>()) }
     var running by remember { mutableStateOf(false) }
     var steps by remember { mutableStateOf(0) }
     var auto by remember { mutableStateOf(true) }
-    var tina by remember { mutableStateOf(3) }
     var pace by remember { mutableStateOf(1) }
     var seat by remember { mutableStateOf(2) }
     var tinaWhite by remember { mutableStateOf(tinaGetsWhite(2)) }
@@ -69,10 +67,9 @@ fun ArenaScreen(onMenu: () -> Unit) {
             var reaction: Reaction? = null
             val result = withContext(Dispatchers.IO) {
                 val options = engine.top(moves)
-                val picked = if (tinaTurn) tinaPick(options, moves, engine.think(moves, strengthFor(strengths[tina]), guardWing(known)),
-                    known.any { it.name == "early exchanges" })
-                    else engine.think(moves, strengthFor(target))
-                val chosen = engine.steady(moves, picked)
+                // Her move uses the full-strength path; the rating applies to Stockfish alone.
+                val chosen = if (tinaTurn) engine.full(moves)
+                    else engine.steady(moves, engine.think(moves, strengthFor(target)))
                 val next = moves + chosen
                 // White's view of the new position.
                 // Her opponent's best answer comes from the same cached search as the evaluation.
@@ -128,6 +125,10 @@ fun ArenaScreen(onMenu: () -> Unit) {
                     shownArrows = spokenArrows(moves, move, words, plan)
                 }
                 if (text.isNotEmpty()) says = text
+                else if (tinaTurn) planAfter(next)?.let {
+                    says = describe(it, if (tinaWhite) com.github.bhlangonijr.chesslib.Side.WHITE
+                        else com.github.bhlangonijr.chesslib.Side.BLACK, next.size / 2)
+                }
                 else if (announced) says = listOf("There it is.", "Done. Let's see the reply.", "That's the one.")[next.size / 2 % 3]
             }
             if (isOver(position)) {
@@ -185,7 +186,11 @@ fun ArenaScreen(onMenu: () -> Unit) {
                     Text(if (over) "Analyse" else "Stop and analyse") }
             }
             val idle = moves.isEmpty()
-            FilterChip(false, { tina = (tina + 1) % strengths.size }, { Text("Tina ${strengths[tina]}") }, enabled = idle)
+            Text("Tina plays at full engine strength")
+            FilterChip(false, {
+                target = strengths[(strengths.indexOf(target) + 1) % strengths.size]
+                prefs.edit().putInt("arenaOpponent", target).apply()
+            }, { Text("Stockfish setting $target") }, enabled = idle)
             Text("Tina's colour: ${if (tinaWhite) "White" else "Black"}" + if (seat == 2) " (drawn at random)" else "")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("White", "Black", "Random").forEachIndexed { i, label ->
@@ -195,12 +200,9 @@ fun ArenaScreen(onMenu: () -> Unit) {
             FilterChip(false, { pace = (pace + 1) % 3 }, { Text("Pace: ${listOf("fast", "normal", "slow")[pace]}") })
             FilterChip(false, { auto = !auto; running = false; steps = 0 }, { Text(if (auto) "Automatic" else "Move by move") })
             MaterialPanel(moves, arenaTurned(tinaWhite))
-            Text("Arena ratings: Tina $rating, Stockfish ${rivalRating(rating)}", style = MaterialTheme.typography.titleMedium)
-            Text("Internal ratings, not official ones. The engine target is a setting, not a guaranteed playing strength.",
+            Text("The Stockfish setting is an engine option, not a measured playing strength.",
                 style = MaterialTheme.typography.labelSmall)
-            history.lastOrNull()?.let { Text("Last match: ${if (it.change >= 0) "+" else ""}${it.change} for Tina") }
             Text("Tina: ${history.count { it.score == 1.0 }} won, ${history.count { it.score == 0.5 }} drawn, ${history.count { it.score == 0.0 }} lost")
-            if (history.size >= 2) LineChart(listOf(ARENA_START) + history.takeLast(30).map { it.rating })
             history.takeLast(5).reversed().forEach {
                 Text("${java.text.DateFormat.getDateInstance().format(java.util.Date(it.id))}: " +
                     "${if (it.score == 1.0) "Tina won" else if (it.score == 0.0) "Stockfish won" else "Draw"}, Tina ${it.rating}")
