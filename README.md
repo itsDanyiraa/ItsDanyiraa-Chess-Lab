@@ -30,10 +30,14 @@ AndroidX / Jetpack Compose and Kotlin (Apache-2.0). JUnit 4 (EPL-1.0, tests only
 
 ## Version 0.3: Chery Tina
 Play the bundled Stockfish 18 offline (64-bit ARM phones). Stockfish is GPLv3; source: https://github.com/official-stockfish/Stockfish/tree/sf_18
-The licence text is packaged in the APK as `assets/stockfish-GPLv3.txt`. The app is distributed under GPLv3 too.
+The licence text is packaged in the APK as `assets/stockfish-GPLv3.txt`.
 Replace `app/src/main/res/drawable/chery_tina.xml` with your own `chery_tina.png` for the portrait.
 
 ## Licences
-Stockfish 18 is GPL-3.0-or-later; the other shipped libraries are Apache-2.0. See THIRD-PARTY-NOTICES, LICENSES/ and STOCKFISH-SOURCE/.
-No licence has yet been chosen for this project's own code and artwork (see LICENSE).
+**Original project:** Copyright (c) 2027 ItsDanyiraa Studio. All Rights Reserved. The original source code, design,
+artwork, branding and assets are proprietary, subject to third-party rights. No permission to copy, modify,
+redistribute, sublicense or commercially exploit them is given without prior written permission. See [LICENSE](LICENSE).
+
+**Third-party components** are not owned by ItsDanyiraa Studio and keep their own licences: Stockfish 18 is
+GPL-3.0-or-later; the other shipped libraries are Apache-2.0. See THIRD-PARTY-NOTICES, LICENSES/ and STOCKFISH-SOURCE/.
 When you share the APK, share the stockfish-corresponding-source file from the same build with it.

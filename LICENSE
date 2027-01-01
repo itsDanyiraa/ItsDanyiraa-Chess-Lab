@@ -1,5 +1,21 @@
-CT Chess Lab original code and artwork
+CT Chess Lab (Chery Tina Chess Lab)
 
-No licence has been chosen or granted for the original parts of this project yet.
-The owner still needs to confirm ownership and choose one.
-Third-party components keep their own licences: see THIRD-PARTY-NOTICES.
+Copyright (c) 2027 ItsDanyiraa Studio
+All Rights Reserved.
+
+The original CT Chess Lab source code, application design, original artwork,
+branding and original project assets are proprietary to ItsDanyiraa Studio,
+subject to applicable third-party rights.
+
+No permission is granted to copy, modify, redistribute, sublicense or
+commercially exploit the original project code, design, artwork, branding or
+assets without prior written permission from ItsDanyiraa Studio.
+
+THIRD-PARTY COMPONENTS
+
+This notice does NOT apply to third-party components, including Stockfish
+(GPL-3.0-or-later), chesslib, Apache Commons Lang, AndroidX, Jetpack Compose,
+Kotlin and kotlinx.coroutines (Apache-2.0). ItsDanyiraa Studio claims no
+ownership of them. Each remains under its own licence, and nothing here limits
+or adds conditions to the rights those licences give you.
+See THIRD-PARTY-NOTICES, LICENSES/ and STOCKFISH-SOURCE/.
