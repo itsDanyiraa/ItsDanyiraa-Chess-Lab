@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.0.1
+- Arena: Stockfish now plays with the same full-strength search as Tina. The Stockfish setting is removed.
+- Arena: the description reads "Tina plays at her full strength."
+- Arrows and dialogue name every relevant protector (up to three, plus one lined up behind), attackers, and two pieces bearing on one target. Pinned pieces are not counted as protectors.
+- Arena: Tina sometimes adds the reply she expects and her next idea, with arrows.
+- Analysis: a "Team play" chip shows the same relationships.
+
 ## 3.9.0
 - Below 1320 the opponent searches deeper and favours good moves, takes free pieces and slips only sometimes.
 - Arena arrows also show a protecting piece and a possible exchange.

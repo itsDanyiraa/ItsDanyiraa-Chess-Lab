@@ -15,7 +15,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private val strengths = listOf(1400, 1800, 2200, 2600, 3000, 3190)
 
 /** Exhibition only: nothing here touches your games, rating or Tina's memory. */
 @Composable
@@ -28,8 +27,6 @@ fun ArenaScreen(onMenu: () -> Unit) {
     // Tina's memory reset also forgets what she learned about Stockfish; ratings stay.
     val known = remember(history) { tendencies(history.filter { it.id > prefs.getLong("memorySince", 0) }) }
     var match by remember { mutableStateOf(System.currentTimeMillis()) }
-    // Fixed for the length of a match, so a result can't change the engine mid-game.
-    var target by remember { mutableStateOf(prefs.getInt("arenaOpponent", 1800)) }
     var moves by remember { mutableStateOf(listOf<String>()) }
     var running by remember { mutableStateOf(false) }
     var steps by remember { mutableStateOf(0) }
@@ -67,9 +64,8 @@ fun ArenaScreen(onMenu: () -> Unit) {
             var reaction: Reaction? = null
             val result = withContext(Dispatchers.IO) {
                 val options = engine.top(moves)
-                // Her move uses the full-strength path; the rating applies to Stockfish alone.
-                val chosen = if (tinaTurn) engine.full(moves)
-                    else engine.steady(moves, engine.think(moves, strengthFor(target)))
+                // Both sides get the same full-strength search. No rating or style setting reaches it.
+                val chosen = engine.full(moves)
                 val next = moves + chosen
                 // White's view of the new position.
                 // Her opponent's best answer comes from the same cached search as the evaluation.
@@ -91,13 +87,17 @@ fun ArenaScreen(onMenu: () -> Unit) {
             var announced = false
             var shownArrows: List<Mark> = emptyList()
             if ((moves.size % 2 == 0) == tinaWhite) {
-                val drawn = marks(moves, move)
+                val team = teamwork(moves, move, moves.size / 2)
+                // The team sentence replaces the single defender and attacker notes.
+                val to = move.substring(2, 4)
+                val basic = marks(moves, move).filter { team == null || it.kind == Kind.MOVE || it.uci.substring(2, 4) != to }
+                val drawn = joined(basic, team?.marks.orEmpty())
                 if (worthShowing(moves, move, drawn, moves.size - lastShown)) {
                     val answer = withContext(Dispatchers.IO) {
                         if (isOver(boardOf(moves + move))) "" else engine.top(moves + move).first().move
                     }
                     val likely = if (answer.isEmpty()) "" else predict(moves + move, answer, moves.size / 2)
-                    val words = preview(moves, move, drawn) + likely
+                    val words = preview(moves, move, basic) + (team?.let { " " + it.text } ?: "") + likely
                     says = words
                     mood = Mood.FOCUSED
                     // The reply she mentions gets its own colour, so it is not mistaken for advice.
@@ -124,12 +124,23 @@ fun ArenaScreen(onMenu: () -> Unit) {
                         ?.let { pv -> pv[2].takeIf { runCatching { sanOf(moves + pv.take(3)).last() in words }.getOrDefault(false) } }
                     shownArrows = spokenArrows(moves, move, words, plan)
                 }
-                if (text.isNotEmpty()) says = text
-                else if (tinaTurn) planAfter(next)?.let {
-                    says = describe(it, if (tinaWhite) com.github.bhlangonijr.chesslib.Side.WHITE
-                        else com.github.bhlangonijr.chesslib.Side.BLACK, next.size / 2)
-                }
-                else if (announced) says = listOf("There it is.", "Done. Let's see the reply.", "That's the one.")[next.size / 2 % 3]
+                if (tinaTurn) {
+                    val turn = next.size / 2
+                    val team = teamwork(moves, move, turn)
+                    // A look ahead now and then, unless she has just spoken about the reply.
+                    val idea = if (announced || turn % 3 != 0) null
+                        else nextIdea(next, withContext(Dispatchers.IO) { engine.top(next) }.first().pv, turn)
+                    // The team was already described before the move if she announced it; the arrows stay either way.
+                    val extra = listOfNotNull(team?.text?.takeIf { !announced }, idea?.text).joinToString(" ")
+                    val more = team?.marks.orEmpty() + idea?.marks.orEmpty()
+                    if (more.isNotEmpty()) shownArrows = joined(shownArrows.ifEmpty { listOf(Mark(move.take(4), Kind.MOVE)) }, more)
+                    val plan = planAfter(next)
+                    if (extra.isNotEmpty()) says = "${text.ifEmpty { "${sanOf(next).last()}:" }} $extra"
+                    else if (text.isNotEmpty()) says = text
+                    else if (plan != null) says = describe(plan, if (tinaWhite) com.github.bhlangonijr.chesslib.Side.WHITE
+                        else com.github.bhlangonijr.chesslib.Side.BLACK, turn)
+                    else if (announced) says = listOf("There it is.", "Done. Let's see the reply.", "That's the one.")[turn % 3]
+                } else if (text.isNotEmpty()) says = text
             }
             if (isOver(position)) {
                 val result = if (!position.isMated) 0.5 else if (tinaTurn) 1.0 else 0.0
@@ -158,7 +169,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
 
     val boardArea: @Composable (Modifier) -> Unit = { size ->
         Column(size) {
-        Text("Stockfish · strength target $target")
+        Text("Stockfish · full strength")
         BoardFrame(arenaTurned(tinaWhite), score, false, Modifier.fillMaxWidth()) {
             ChessBoard(moves, arenaTurned(tinaWhite), null, emptyList(), checkedKing(board), onTap = {},
                 onDragStart = { false }, onDrop = { _, _ -> false }) { cell, _, moving ->
@@ -186,11 +197,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
                     Text(if (over) "Analyse" else "Stop and analyse") }
             }
             val idle = moves.isEmpty()
-            Text("Tina plays at full engine strength")
-            FilterChip(false, {
-                target = strengths[(strengths.indexOf(target) + 1) % strengths.size]
-                prefs.edit().putInt("arenaOpponent", target).apply()
-            }, { Text("Stockfish setting $target") }, enabled = idle)
+            Text("Tina plays at her full strength.")
             Text("Tina's colour: ${if (tinaWhite) "White" else "Black"}" + if (seat == 2) " (drawn at random)" else "")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("White", "Black", "Random").forEachIndexed { i, label ->
@@ -200,7 +207,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
             FilterChip(false, { pace = (pace + 1) % 3 }, { Text("Pace: ${listOf("fast", "normal", "slow")[pace]}") })
             FilterChip(false, { auto = !auto; running = false; steps = 0 }, { Text(if (auto) "Automatic" else "Move by move") })
             MaterialPanel(moves, arenaTurned(tinaWhite))
-            Text("The Stockfish setting is an engine option, not a measured playing strength.",
+            Text("Both sides get the same search time and device resources. No rating limits either one.",
                 style = MaterialTheme.typography.labelSmall)
             Text("Tina: ${history.count { it.score == 1.0 }} won, ${history.count { it.score == 0.5 }} drawn, ${history.count { it.score == 0.0 }} lost")
             history.takeLast(5).reversed().forEach {

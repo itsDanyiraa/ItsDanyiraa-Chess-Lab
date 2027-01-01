@@ -33,6 +33,11 @@ fun steps(line: List<String>, label: String, best: String, reply: String): List<
     if (label !in badLabels) {
         val marks = targets(line)
         if (marks.isNotEmpty()) found.add(Step("Show the idea", sanOf(line).last(), line, marks, 0xD026A69A))
+        // Every piece backing the move or joining its attack, not just the first one found.
+        val white = boardOf(line).sideToMove.name == "BLACK"
+        teamwork(line.dropLast(1), line.last(), line.size / 2, if (white) "Black" else "White", if (white) "White" else "Black")?.let { team ->
+            found.add(Step("Team play", sanOf(line).last(), line, team.marks.map { it.uci }, 0xD05B8CE8, note = team.text))
+        }
         planAfter(line)?.let {
             val mover = boardOf(line).sideToMove.flip()
             found.add(Step("Plan: ${it.key}", it.square.name.lowercase(), line, listOf(it.square.name.lowercase()),
