@@ -39,6 +39,8 @@ class Engine(private val dir: String) {
     /** Returns the engine's best move, plus the top line of each MultiPV. */
     private fun search(moves: List<String>, options: Map<String, Any>, go: String): Pair<String, List<Line>> {
         check(!closed) { "engine closed" }
+        // Android can end the engine while the app is in the background.
+        if (process?.isAlive == false) process = null
         if (process == null) {
             process = ProcessBuilder("$dir/libstockfish.so").redirectErrorStream(true).start()
             reader = process!!.inputStream.bufferedReader()
@@ -86,18 +88,17 @@ class Engine(private val dir: String) {
         }
     }
 
-    /** Arena Tina. No rating, no style filter, no shuffle swap, no shallow override. */
+    /**
+     * The one Arena search, used for both sides: no rating, style filter or substitute move. The line
+     * carries the engine's expected continuation, which Tina only reads to explain the move.
+     */
     @Synchronized
-    fun full(moves: List<String>): String = search(moves,
-        fullStrengthOptions(Runtime.getRuntime().availableProcessors()), FULL_STRENGTH_GO).first
-
-    /** Arena Tina: full strength, three candidates, then her own taste between near-equal ones. */
-    @Synchronized
-    fun flair(moves: List<String>, habits: Set<String>): String {
-        val (best, lines) = search(moves,
-            fullStrengthOptions(Runtime.getRuntime().availableProcessors()) + ("MultiPV" to 3), FULL_STRENGTH_GO)
-        return talPick(lines, moves, best, habits)
+    fun best(moves: List<String>): Line {
+        val (move, lines) = search(moves, fullStrengthOptions(Runtime.getRuntime().availableProcessors()), FULL_STRENGTH_GO)
+        return lines.firstOrNull { it.move == move } ?: Line(move, lines.firstOrNull()?.score ?: 0, listOf(move))
     }
+
+    fun full(moves: List<String>): String = best(moves).move
 
     /** See [steadied]. Costs a search only when the move really does go back on itself. */
     @Synchronized

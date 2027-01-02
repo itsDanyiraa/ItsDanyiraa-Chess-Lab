@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.0.8
+- Arena: Tina and Stockfish now play the engine's best move from the identical full-strength search. The style filter no longer changes Arena moves (it still applies to your games against Tina).
+- Arena: before a tactical move Tina explains it with arrows: mate, mate threats, sacrifices, deflection, interference, overloaded defenders, forks, pins, skewers, discovered attacks and longer combinations.
+- A stopped engine process is started again.
+
 ## 4.0.7
 - Tactical playing style for Tina between near-equal engine moves, in both modes; defends when worse, simplifies when winning.
 

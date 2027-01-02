@@ -75,10 +75,13 @@ fun ArenaScreen(onMenu: () -> Unit) {
             delay(listOf(300L, 1200L, 3000L)[pace])
             val tinaTurn = (moves.size % 2 == 0) == tinaWhite
             var reaction: Reaction? = null
+            var seen: Tactic? = null
             val result = withContext(Dispatchers.IO) {
                 val options = engine.top(moves)
-                // Both sides get the same full-strength search. No rating or style setting reaches it.
-                val chosen = if (tinaTurn) engine.flair(moves, known.map { it.name }.toSet()) else engine.full(moves)
+                // Both sides make the identical full-strength call, and its best move is the one played.
+                val found = engine.best(moves)
+                val chosen = found.move
+                if (tinaTurn) seen = tactic(moves, found, moves.size / 2)
                 val next = moves + chosen
                 // White's view of the new position.
                 // Her opponent's best answer comes from the same cached search as the evaluation.
@@ -99,7 +102,16 @@ fun ArenaScreen(onMenu: () -> Unit) {
             val (move, after, told) = result
             var announced = false
             var shownArrows: List<Mark> = emptyList()
-            if ((moves.size % 2 == 0) == tinaWhite) {
+            val insight = seen
+            if (insight != null) {
+                // She says what she sees before the piece moves, with the idea on the board.
+                says = insight.text
+                mood = Mood.FOCUSED
+                shownMarks = moves to insight.marks
+                delay((2000L + insight.text.length * 35L).coerceAtMost(9000L))
+                lastShown = moves.size
+                announced = true
+            } else if ((moves.size % 2 == 0) == tinaWhite) {
                 val team = teamwork(moves, move, moves.size / 2)
                 // The team sentence replaces the single defender and attacker notes.
                 val to = move.substring(2, 4)
@@ -129,15 +141,17 @@ fun ArenaScreen(onMenu: () -> Unit) {
             } else {
                 val (face, exclaim) = tinaFeels(mood, told.first, tinaTurn, score * sign, after * sign, position.isKingAttacked)
                 mood = face
-                val text = listOfNotNull(exclaim, told.second).joinToString(" ")
-                told.second?.let { note ->
+                // Her explanation of a tactic stays up instead of being replaced by a general remark.
+                val text = if (insight != null) "" else listOfNotNull(exclaim, told.second).joinToString(" ")
+                told.second?.takeIf { insight == null }?.let { note ->
                     val words = note.substringAfter(": ")
                     // A later idea is drawn only when she names it.
                     val plan = withContext(Dispatchers.IO) { engine.top(moves) }.firstOrNull { it.move == move }?.pv?.takeIf { it.size >= 3 }
                         ?.let { pv -> pv[2].takeIf { runCatching { sanOf(moves + pv.take(3)).last() in words }.getOrDefault(false) } }
                     shownArrows = spokenArrows(moves, move, words, plan)
                 }
-                if (tinaTurn) {
+                if (insight != null) shownArrows = insight.marks
+                else if (tinaTurn) {
                     val turn = next.size / 2
                     val team = teamwork(moves, move, turn)
                     // A look ahead now and then, unless she has just spoken about the reply.

@@ -8,6 +8,9 @@ data class Release(val version: String, val date: String, val added: String = ""
 }
 
 val releases = listOf(
+    Release("4.0.8", "2 January 2027", improved = "In the Arena, both players now play the engine's best move from the same search.",
+        fixed = "A stopped chess engine is started again.",
+        engine = "Before a tactical move, Tina explains what she sees and shows it with arrows."),
     Release("4.0.7", "2 January 2027", engine = "Tina has her own tactical style: when moves are about equal she picks the one that creates more problems."),
     Release("4.0.6", "2 January 2027", engine = "Tina explains passed pawns, shut-in bishops, weak colour squares and active kings."),
     Release("4.0.5", "2 January 2027", improved = "More ways for Tina to introduce a move.",
