@@ -72,7 +72,7 @@ fun Studio(game: Record, onBack: () -> Unit) {
             if (saved != null) plies = saved
             else {
                 for (i in game.moves.indices) plies = plies + withContext(Dispatchers.IO) { measure(engine, game.moves.take(i + 1)) }
-                runCatching { file.parentFile?.mkdirs(); file.writeText(encodeAnalysis(game.moves, plies)) }
+                runCatching { writeSafely(file, encodeAnalysis(game.moves, plies)) }
             }
             addPuzzles(context, plies.mapIndexedNotNull { i, p ->
                 val yours = "Stockfish" !in listOf(game.white, game.black) && (if (i % 2 == 0) game.white else game.black) != "Chery Tina"

@@ -32,7 +32,7 @@ fun loadGames(context: Context): List<Record> =
 fun saveGame(context: Context, record: Record): String? {
     val prefs = context.getSharedPreferences("game", 0)
     if (alreadySaved(prefs.getString("savedMoves", null), loadGames(context).lastOrNull()?.moves, record.moves)) return null
-    file(context).appendText(record.encode() + "\n")
+    writeSafely(file(context), file(context).let { if (it.exists()) it.readText() else "" } + record.encode() + "\n")
     prefs.edit().putString("savedMoves", record.moves.joinToString(" ")).apply()
     val opponent = prefs.getInt("gameElo", 0)
     if (!prefs.getBoolean("adaptiveGame", false) || opponent == 0 || record.moves.size < 4) return null

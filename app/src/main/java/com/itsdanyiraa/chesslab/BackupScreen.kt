@@ -26,10 +26,10 @@ private fun currentData(context: Context) = Backup(
 private fun restore(context: Context, backup: Backup) {
     names.forEach { name ->
         val file = java.io.File(context.filesDir, name)
-        backup.files[name]?.let { file.writeText(it) } ?: file.delete()
+        backup.files[name]?.let { writeSafely(file, it) } ?: file.delete()
     }
     backup.files.filterKeys { it.startsWith("analysis/") }.forEach { (name, text) ->
-        java.io.File(context.filesDir, name).apply { parentFile?.mkdirs() }.writeText(text)
+        writeSafely(java.io.File(context.filesDir, name), text)
     }
     listOf("game", "sound").forEach { store ->
         val edit = context.getSharedPreferences(store, 0).edit().clear()
@@ -95,23 +95,35 @@ fun BackupScreen(onMenu: () -> Unit) {
         AlertDialog(
             onDismissRequest = { pending = null },
             title = { Text("Replace your current data?") },
-            text = { Text("This backup has $count saved games and rating ${backup.prefs["game"]?.get("rating") ?: 1000}. " +
+            text = { Text("Merge keeps what is on this phone and adds what is missing. Replace discards newer games. This backup has $count saved games and rating ${backup.prefs["game"]?.get("rating") ?: 1000}. " +
                 "Current data will be replaced; a safety copy is kept.") },
             confirmButton = { TextButton(onClick = {
                 message = runCatching {
-                    safety.writeText(encodeBackup(currentData(context)))
+                    writeSafely(safety, encodeBackup(currentData(context)))
                     restore(context, backup)
                     "Restored. Close and reopen the app."
                 }.getOrDefault("Restore failed.")
                 pending = null
             }) { Text("Replace") } },
-            dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } })
+            dismissButton = { Row {
+                TextButton(onClick = { pending = null }) { Text("Cancel") }
+                TextButton(onClick = {
+                    message = runCatching {
+                        val now = currentData(context)
+                        writeSafely(safety, encodeBackup(now))
+                        restore(context, merge(now, backup))
+                        "Merged. Your newer data was kept and missing games were added."
+                    }.getOrDefault("Merge failed. Your data was saved first: use Undo last restore.")
+                    pending = null
+                }) { Text("Merge") }
+            } })
     }
 }
 
 private fun autoFile(context: Context) = java.io.File(context.filesDir, "auto/backup.txt")
 
 /** Writes a checked copy to a temporary file, then swaps it in. */
+@Synchronized
 fun autoBackup(context: Context) {
     val data = currentData(context)
     val text = encodeBackup(data)
@@ -120,7 +132,5 @@ fun autoBackup(context: Context) {
     val old = if (file.exists()) decodeBackup(file.readText()) else null
     if (old == data || !safeToReplace(old, data)) return
     file.parentFile?.mkdirs()
-    val temp = java.io.File(file.path + ".tmp")
-    temp.writeText(text)
-    temp.renameTo(file)
+    writeSafely(file, text)
 }

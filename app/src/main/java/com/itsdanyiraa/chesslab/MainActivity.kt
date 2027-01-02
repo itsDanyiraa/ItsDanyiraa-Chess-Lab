@@ -90,13 +90,20 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
     var eval by remember { mutableStateOf("") }
     val wing = remember { if (ai) attackedWing(habits(since(loadGames(context), prefs.getLong("memorySince", 0)))) else null }
     val inbox = remember { Inbox("You're playing ${if (white) "White" else "Black"}. " +
-        (if (ai) memory(since(loadGames(context), prefs.getLong("memorySince", 0))) ?: "Good luck!" else "Good luck!") +
-        // One recurring weakness for this colour, if there is enough evidence.
-        (if (ai) since(loadGames(context), prefs.getLong("memorySince", 0)).let { games ->
-            val events = tactics(games) { cachedPlies(context, it) }
-            weaknesses(games, events, events.map { it.time }.toSet(), if (white) 0 else 1)
-                .firstNotNullOfOrNull { growthWords(it, games.size) }?.let { " $it" }.orEmpty()
-        } else "")) }
+        (if (ai) memory(since(loadGames(context), prefs.getLong("memorySince", 0))) ?: "Good luck!" else "Good luck!")) }
+    // One recurring weakness for this colour, worked out in the background and only at the start of a game.
+    LaunchedEffect(Unit) {
+        if (!ai || !prefs.getString("history", "").isNullOrEmpty()) return@LaunchedEffect
+        val words = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching {
+                val games = since(loadGames(context), prefs.getLong("memorySince", 0))
+                val events = tactics(games) { cachedPlies(context, it) }
+                weaknesses(games, events, events.map { it.time }.toSet(), if (white) 0 else 1)
+                    .firstNotNullOfOrNull { growthWords(it, games.size) }
+            }.getOrNull()
+        }
+        if (words != null && prefs.getString("history", "").isNullOrEmpty()) inbox.post(words, true)
+    }
     val known = remember { if (ai) habits(since(loadGames(context), prefs.getLong("memorySince", 0))).map { it.key }.toSet() else emptySet() }
     val mentioned = remember { mutableSetOf<String>() }
     val earlierSlips = remember { pastSlips(if (ai) since(loadGames(context), prefs.getLong("memorySince", 0)) else emptyList()) }

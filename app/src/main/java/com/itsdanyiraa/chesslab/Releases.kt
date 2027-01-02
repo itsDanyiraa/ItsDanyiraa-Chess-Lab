@@ -8,6 +8,9 @@ data class Release(val version: String, val date: String, val added: String = ""
 }
 
 val releases = listOf(
+    Release("4.0.10", "2 January 2027", added = "Merge a backup into your current data.",
+        improved = "The tactical tracker loads without freezing the screen.",
+        fixed = "Files are saved more safely.\nMove lines no longer claim a material result in the middle of an exchange."),
     Release("4.0.9", "2 January 2027", added = "Tactical tracker in Profile, split by White and Black.\nStep through the engine's multi-move line with arrows.",
         engine = "Tina's opening words can mention a recurring weakness for the colour you play."),
     Release("4.0.8", "2 January 2027", improved = "In the Arena, both players now play the engine's best move from the same search.",

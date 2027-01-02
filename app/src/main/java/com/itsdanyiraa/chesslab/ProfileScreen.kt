@@ -178,7 +178,7 @@ fun ProfileScreen(onMenu: () -> Unit) {
                             val plies = g.moves.indices.map { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { measure(engine, g.moves.take(it + 1)) } }
                             val file = java.io.File(context.filesDir, "analysis/${g.time}.txt")
                             file.parentFile?.mkdirs()
-                            file.writeText(encodeAnalysis(g.moves, plies))
+                            writeSafely(file, encodeAnalysis(g.moves, plies))
                             finished++
                         }
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e }

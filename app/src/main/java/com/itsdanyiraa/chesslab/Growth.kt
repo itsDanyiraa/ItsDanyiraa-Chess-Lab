@@ -45,8 +45,9 @@ fun growthWords(w: Weakness, turn: Int): String? {
 fun mistakeThemes(games: List<Record>, plies: (Record) -> List<Ply>?): List<Set<String>> = games.sortedBy { it.time }.mapNotNull { g ->
     val colour = if (g.white == "You") 0 else if (g.black == "You") 1 else return@mapNotNull null
     val found = plies(g) ?: return@mapNotNull null
+    once("themes|${g.time}|${g.moves.hashCode()}|${found.hashCode()}") {
     found.indices.filter { it % 2 == colour && found[it].label in badLabels }
-        .mapNotNull { advise(g.moves.take(it + 1), found[it]).theme }.toSet()
+        .mapNotNull { advise(g.moves.take(it + 1), found[it]).theme }.toSet() }
 }
 
 /** A pawn weakness the last move has just created, for either colour. */

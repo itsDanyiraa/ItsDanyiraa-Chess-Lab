@@ -23,7 +23,7 @@ fun loadPuzzles(context: Context): List<Puzzle> =
     file(context).takeIf { it.exists() }?.readLines()?.mapNotNull { decodePuzzle(it) } ?: emptyList()
 
 private fun store(context: Context, puzzles: List<Puzzle>) =
-    file(context).writeText(puzzles.joinToString("") { it.encode() + "\n" })
+    writeSafely(file(context), puzzles.joinToString("") { it.encode() + "\n" })
 
 fun addPuzzles(context: Context, found: List<Puzzle>) {
     val old = loadPuzzles(context)

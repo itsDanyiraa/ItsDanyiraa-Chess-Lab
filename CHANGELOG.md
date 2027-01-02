@@ -1,5 +1,8 @@
 # Changelog
 
+## 4.0.10
+- Merge restore; atomic file writes; cached tracker work off the main thread; unsettled exchanges are not scored.
+
 ## 4.0.9
 - Tactical tracker (found and missed, by colour, trend and confidence); multi-move line steps with other defences; weakness-aware greeting.
 

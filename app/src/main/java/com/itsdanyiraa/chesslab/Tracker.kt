@@ -13,6 +13,7 @@ private fun same(theme: String) = when (theme) {
 fun tactics(games: List<Record>, plies: (Record) -> List<Ply>?): List<Decision> = games.sortedBy { it.time }.flatMap { g ->
     val colour = if (g.white == "You") 0 else if (g.black == "You") 1 else return@flatMap emptyList<Decision>()
     val found = plies(g) ?: return@flatMap emptyList<Decision>()
+    once("tactics|${g.time}|${g.moves.hashCode()}|${found.hashCode()}") {
     found.indices.filter { it % 2 == colour && it < g.moves.size }.flatMap { i ->
         val ply = found[i]
         val past = g.moves.take(i)
@@ -41,6 +42,7 @@ fun tactics(games: List<Record>, plies: (Record) -> List<Ply>?): List<Decision> 
             seen(Line(move, ply.after, listOf(move) + ply.pv))?.let { themes.add(it to true) }
         themes.map { same(it.first) to it.second }.distinct().map { Decision(g.time, colour, it.first, it.second, key) }
     }
+}
 }.distinctBy { Triple(it.key, it.theme, it.success) }
 
 /** Trend and confidence of each weakness, reusing the per-game rules. colour null means both. */
@@ -65,12 +67,15 @@ fun pvSteps(line: List<String>, pv: List<String>, score: Int, replies: List<Line
     val gave = moves.indices.any { points(line + moves.take(it + 1), white) < start }
     val side = if (white) "White" else "Black"
     val mate = boardOf(line + moves).isMated
+    val last = com.github.bhlangonijr.chesslib.Square.valueOf(moves.last().substring(2, 4).uppercase())
+    val unfinished = !mate && see(boardOf(line + moves), last) > 0
     val outcome = when {
         mate -> "The line ends in checkmate."
+        unfinished -> "The line stops in the middle of an exchange, so the material result is not settled."
         gain > 0 -> "By the end $side is $gain points of material ahead." + if (gave) " That is why giving material first works here." else ""
         gain < 0 -> "$side is still ${-gain} points down at the end, so the point is the position, not the material."
         else -> "Material ends level."
-    } + if (score > 9000) " The engine sees a forced mate." else " This is the engine's main line, not a forced sequence."
+    } + if (kotlin.math.abs(score) > 9000) " The engine sees a forced mate." else " This is the engine's main line, not a forced sequence."
     return moves.indices.map { i ->
         val past = line + moves.take(i)
         val san = sanOf(past + moves[i]).last()

@@ -15,10 +15,17 @@ fun cachedPlies(context: Context, g: Record): List<Ply>? = java.io.File(context.
 @Composable
 fun TrackerPanel(context: Context, games: List<Record>) {
     var colour by remember { mutableStateOf<Int?>(null) }
-    val events = remember { tactics(games) { cachedPlies(context, it) } }
-    val analysed = remember { games.filter { cachedPlies(context, it) != null }.map { it.time }.toSet() }
+    var loaded by remember { mutableStateOf<Pair<List<Decision>, Set<Long>>?>(null) }
+    LaunchedEffect(games) {
+        loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val plies = games.associate { it.time to cachedPlies(context, it) }
+            tactics(games) { plies[it.time] } to plies.filterValues { it != null }.keys
+        }
+    }
+    val events = loaded?.first.orEmpty()
+    val analysed = loaded?.second.orEmpty()
     val shown = events.filter { colour == null || it.colour == colour }
-    val weak = remember(colour) { weaknesses(games, events, analysed, colour) }
+    val weak = remember(colour, loaded) { weaknesses(games, events, analysed, colour) }
     val habitsHere = remember(colour) { habits(if (colour == null) games else games.filter { (if (colour == 0) it.white else it.black) == "You" }) }
     Column(Modifier.fillMaxWidth().background(BrandPanel, RoundedCornerShape(20.dp)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -26,7 +33,8 @@ fun TrackerPanel(context: Context, games: List<Record>) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(null to "Both", 0 to "White", 1 to "Black").forEach { (c, n) -> FilterChip(colour == c, { colour = c }, { Text(n) }) }
         }
-        if (shown.isEmpty()) Text("Nothing verified yet. Analysed games fill this in.")
+        if (loaded == null) Text("Working through your games\u2026")
+        else if (shown.isEmpty()) Text("Nothing verified yet. Analysed games fill this in.")
         shown.map { it.theme }.distinct().forEach { theme ->
             val found = shown.count { it.theme == theme && it.success }
             val missed = shown.count { it.theme == theme && !it.success }
