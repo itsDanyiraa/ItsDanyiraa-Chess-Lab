@@ -42,6 +42,24 @@ fun features(board: Board): List<Feature> {
                 found.add(Feature("idle piece", s, side))
         }
     }
+    val endgame = Square.entries.none { it.name != "NONE" && board.getPiece(it).name.endsWith("QUEEN") }
+    fun dark(s: Square) = (file(s) + s.ordinal / 8) % 2 == 0
+    for (side in listOf(Side.WHITE, Side.BLACK)) {
+        val own = pawns(board, side)
+        val theirs = pawns(board, side.flip())
+        // Passed: no enemy pawn ahead on this file or the ones beside it.
+        own.filter { p -> rank(p, side) >= 3 && theirs.none { kotlin.math.abs(file(it) - file(p)) <= 1 && rank(it, side) > rank(p, side) } }
+            .forEach { found.add(Feature("passed", it, side)) }
+        val mine = Square.entries.filter { it.name != "NONE" && board.getPiece(it).name != "NONE" && board.getPiece(it).pieceSide == side }
+        val bishops = mine.filter { board.getPiece(it).name.endsWith("BISHOP") }
+        bishops.filter { b -> own.count { dark(it) == dark(b) } >= 5 }.forEach { found.add(Feature("shut bishop", it, side)) }
+        val king = mine.firstOrNull { board.getPiece(it).name.endsWith("KING") } ?: continue
+        if (endgame && rank(king, side) >= 2) found.add(Feature("active king", king, side))
+        // One bishop gone, the other side keeping that colour: those squares are harder to hold.
+        val enemy = Square.entries.filter { it.name != "NONE" && board.getPiece(it).name == "${side.flip().name}_BISHOP" }
+        if (bishops.size == 1 && enemy.size >= 1 && enemy.any { dark(it) != dark(bishops[0]) })
+            found.add(Feature("weak colour", enemy.first { dark(it) != dark(bishops[0]) }, side))
+    }
     return found
 }
 
@@ -56,6 +74,22 @@ fun describe(feature: Feature, mine: Side, turn: Int): String {
         "backward" -> if (hers) listOf("My $at pawn is backward. I'd like to push it when it's safe.",
             "The $at pawn is lagging, and I must not let it be fixed there.") else listOf(
             "The $at pawn is backward. The square in front of it is useful to me.", "Pressure on $at could last a long time.")
+        "passed" -> if (hers) listOf("My pawn on $at is passed. No pawn can stop it now, so I'll support its march.",
+            "A passed pawn on $at. The plan is to escort it forward.", "$at holds my passed pawn, and every step ties down a defender.")
+            else listOf("The pawn on $at is passed. I need to block it early.", "A passed pawn on $at. I can't let that one run.",
+            "I'll have to keep an eye on the passed pawn at $at.")
+        "shut bishop" -> if (hers) listOf("My bishop on $at is hemmed in by my own pawns. I want a pawn break or a better diagonal.",
+            "That bishop on $at needs air. Its colour is full of my pawns.", "I should trade or free the bishop on $at.")
+            else listOf("The bishop on $at is shut in behind its own pawns.", "That bishop on $at has little to do. I'd like to keep it that way.",
+            "Too many pawns share a colour with the bishop on $at.")
+        "weak colour" -> if (hers) listOf("I'm short of a bishop for the squares the one on $at uses, so I'll cover them with pawns and knights.",
+            "The bishop on $at has no rival of its colour. I have to be careful there.", "Those squares of the bishop on $at are my soft spot now.")
+            else listOf("No bishop can answer mine on $at. Those squares are where I'll work.", "My bishop on $at has its colour to itself. That is a long-term edge.",
+            "I'll build on the squares my bishop on $at controls.")
+        "active king" -> if (hers) listOf("Queens are off, so my king on $at joins in.", "In an endgame my king works too. $at is a good start.",
+            "My king steps up to $at, where it can help.")
+            else listOf("The enemy king on $at is getting active. Mine must match it.", "That king on $at is joining the endgame.",
+            "I need to keep that king on $at away from my pawns.")
         "outpost" -> if (hers) listOf("My knight on $at can't be chased by a pawn. It stays.",
             "$at is a real outpost, and my knight likes it there.") else listOf(
             "That knight on $at is well placed. I should trade it off.", "No pawn can move the knight from $at, so I need a piece for it.")
@@ -71,8 +105,10 @@ fun describe(feature: Feature, mine: Side, turn: Int): String {
 /** The most useful thing the last move changed, or null. */
 fun planAfter(moves: List<String>): Feature? {
     if (moves.isEmpty()) return null
-    val old = features(boardOf(moves.dropLast(1))).map { it.key to it.square }.toSet()
-    val order = listOf("outpost", "backward", "isolated", "open file")
-    return features(boardOf(moves)).filter { it.key in order && (it.key to it.square) !in old }
+    // A pawn or king that keeps moving is still the same feature, so it is announced once.
+    fun id(f: Feature) = f.key to if (f.key in listOf("passed", "active king", "shut bishop")) f.side.name else f.square.name
+    val old = features(boardOf(moves.dropLast(1))).map { id(it) }.toSet()
+    val order = listOf("outpost", "passed", "weak colour", "backward", "isolated", "shut bishop", "active king", "open file")
+    return features(boardOf(moves)).filter { it.key in order && id(it) !in old }
         .minByOrNull { order.indexOf(it.key) }
 }

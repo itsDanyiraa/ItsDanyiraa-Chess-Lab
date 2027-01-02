@@ -1,5 +1,8 @@
 # Changelog
 
+## 4.0.6
+- Positional coaching: passed pawns, shut-in bishops, weak colour squares, active endgame kings.
+
 ## 4.0.5
 - Deeper notes for repeated mistakes, back-rank warnings, more Arena openers.
 
