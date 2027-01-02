@@ -8,6 +8,8 @@ data class Release(val version: String, val date: String, val added: String = ""
 }
 
 val releases = listOf(
+    Release("4.0.5", "2 January 2027", improved = "More ways for Tina to introduce a move.",
+        engine = "Longer explanations for mistakes you repeat.\nBack-rank warnings."),
     Release("4.0.4", "1 January 2027", added = "Let Tina study games you have not reviewed.\nPractice suggestions under Your progress.",
         engine = "Tina spots overloaded defenders and remembers her own recurring Arena slips."),
     Release("4.0.3", "1 January 2027", added = "Your progress section in Profile.",

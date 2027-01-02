@@ -112,3 +112,42 @@ fun overloaded(past: List<String>, uci: String): String? {
     return "$colour ${name(guard)} is the only guard of both the ${name(held[0])} and the ${name(held[1])}. " +
         "That is an overloaded defender: it may not manage both jobs."
 }
+
+private val steps = mapOf(
+    "hanging" to "Before you let go of a piece: who can take it, and who takes back?",
+    "defender" to "Before you move a piece: what is it guarding, and who takes over that job?",
+    "fork" to "Look for enemy moves that hit two of your pieces, starting with the knights and pawns.",
+    "pin" to "Check what stands behind each piece on the enemy's bishop, rook and queen lines.",
+    "skewer" to "Keep your king and queen off lines where something valuable stands behind them.",
+    "mate" to "First every check against your king, then every square it can run to.",
+    "material" to "Count attackers and defenders, then play the exchange through in your head.")
+
+/** A repeated weakness earns a step-by-step note and a look back; anything else stays short. */
+fun deeper(theme: String?, known: List<Weakness>, turn: Int): String? {
+    val w = known.firstOrNull { it.theme == theme && it.confidence != "low" } ?: return null
+    val how = steps[w.theme.removePrefix("missed ")] ?: "Compare two candidate moves before you choose."
+    val back = listOf("We've met this one before, in ${w.games} of your games.", "This is a familiar one: ${w.games} games now.",
+        "You and I have seen this in ${w.games} games.")[turn % 3]
+    return "$back $how"
+}
+
+/** The side to move's king is shut in on its back rank while the mover has a rook or queen. */
+fun backRank(past: List<String>, uci: String): String? {
+    fun shutIn(line: List<String>, whiteKing: Boolean): Boolean {
+        val b = boardOf(line)
+        val side = if (whiteKing) "WHITE" else "BLACK"
+        val squares = Square.entries.filter { it.name != "NONE" }
+        val king = squares.firstOrNull { b.getPiece(it).name == "${side}_KING" } ?: return false
+        val home = if (whiteKing) 0 else 7
+        if (king.ordinal / 8 != home) return false
+        val front = if (whiteKing) 1 else 6
+        val escape = (-1..1).map { king.ordinal % 8 + it }.filter { it in 0..7 }.map { Square.squareAt(front * 8 + it) }
+        val guarded = squares.any { it != king && it.ordinal / 8 == home && b.getPiece(it).name in listOf("${side}_ROOK", "${side}_QUEEN") }
+        val heavy = squares.any { b.getPiece(it).name in (if (whiteKing) listOf("BLACK_ROOK", "BLACK_QUEEN") else listOf("WHITE_ROOK", "WHITE_QUEEN")) }
+        return !guarded && heavy && escape.all { b.getPiece(it).name == "${side}_PAWN" }
+    }
+    val whiteKing = boardOf(past).sideToMove.name == "BLACK"
+    if (!shutIn(past + uci, whiteKing) || shutIn(past, whiteKing)) return null
+    val name = if (whiteKing) "White's" else "Black's"
+    return "$name king has no way off the back rank now. A rook or queen arriving there could be serious, so an escape square is worth thinking about."
+}

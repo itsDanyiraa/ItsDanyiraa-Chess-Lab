@@ -1,5 +1,8 @@
 # Changelog
 
+## 4.0.5
+- Deeper notes for repeated mistakes, back-rank warnings, more Arena openers.
+
 ## 4.0.4
 - Study unreviewed games from Profile; practice suggestions; overloaded defenders; Tina remembers her own Arena slips.
 

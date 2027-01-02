@@ -90,7 +90,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
                 val forTina = if (tinaTurn) mine else -mine
                 val words = if (tinaTurn) tinaExplains(moves, chosen, options, label, reply, forTina, voice)
                     else tinaSpots(moves, chosen, label, voice)
-                val note = words ?: if (tinaTurn && next.size % 6 < 2) (overloaded(moves, chosen) ?: structure(moves, chosen) ?: strategy(moves, chosen)) else null
+                val note = words ?: if (tinaTurn && next.size % 6 < 2) (backRank(moves, chosen) ?: overloaded(moves, chosen) ?: structure(moves, chosen) ?: strategy(moves, chosen)) else null
                 // The move is named, so an older comment is never read as being about the current position.
                 reaction = if (tinaTurn) null else react(next, options, mine, label,
                     labels.lastOrNull() in listOf("Inaccuracy", "Mistake", "Blunder", "Missed Win"), true, voice)

@@ -116,7 +116,9 @@ fun preview(past: List<String>, move: String, drawn: List<Mark>): String {
     val piece = before.getPiece(Square.valueOf(from.uppercase())).pieceType.name.lowercase()
     val open = listOf("Watch this.", "Here's my idea.", "Follow me for a moment.", "Look at this square.",
         "I've got something in mind.", "Time to improve things.", "This one I like.", "Let me show my thinking.",
-        "Now for a little pressure.", "Patience, then this.", "A moment before I move.")[n % 11]
+        "Now for a little pressure.", "Patience, then this.", "A moment before I move.", "I've been weighing this.", "See if you can guess why.",
+        "There's a point to this one.", "This is where I want to be.", "Small step, real purpose.", "I like the look of this.",
+        "Keep an eye on the next square.", "A quiet word before I play.", "Here's what caught my attention.")[n % 20]
     val words = StringBuilder("$open My $piece goes from $from to ${move.substring(2, 4)}.")
     drawn.filter { it.note.isNotEmpty() }.take(3).forEach { words.append(" ").append(it.note) }
     if (drawn.size == 1) why(past, move).firstOrNull { "out of danger" in it || "castles" in it || "new piece" in it }

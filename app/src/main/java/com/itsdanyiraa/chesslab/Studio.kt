@@ -118,11 +118,19 @@ fun Studio(game: Record, onBack: () -> Unit) {
     // A move tried here is yours; otherwise it belongs to whoever had that colour in the saved game.
     val owner = if (tried.isNotEmpty()) "You" else if ((line.size - 1) % 2 == 0) game.white else game.black
     val advice = current?.let { advise(line, it, owner) }
+    val known = remember(game) {
+        growth(mistakeThemes(loadGames(context).filter { it.time < game.time }) { g ->
+            val file = java.io.File(context.filesDir, "analysis/${g.time}.txt")
+            if (file.exists()) decodeAnalysis(g.moves, file.readText()) else null
+        })
+    }
     val text = when {
         failed -> "I couldn't analyse this one, so I won't guess."
         line.isEmpty() -> "Step through the game, or move a piece to try your own idea."
         advice == null -> if (tried.isEmpty()) "Let me study the game first…" else "Interesting choice. Let's see how this changes things…"
-        tried.isEmpty() -> advice.text + listOfNotNull(structure(line.dropLast(1), line.last()), overloaded(line.dropLast(1), line.last())).joinToString("") { " $it" }
+        tried.isEmpty() -> advice.text + listOfNotNull(structure(line.dropLast(1), line.last()), overloaded(line.dropLast(1), line.last()), backRank(line.dropLast(1), line.last()),
+            // Your own repeated mistakes get the longer explanation.
+            if (current?.label in badLabels && (if (line.size % 2 == 1) game.white else game.black) == "You") deeper(advice.theme, known, line.size) else null).joinToString("") { " $it" }
         else -> "Your variation. " + advice.text
     }
     val mood = when (current?.label) {
