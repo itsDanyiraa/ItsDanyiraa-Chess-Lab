@@ -88,15 +88,15 @@ fun tactic(past: List<String>, line: Line, turn: Int): Tactic? {
         var text = words
         // The continuation is what the engine expects, not a promise.
         if (pv.size >= 3 && names.size >= 3) {
-            text += say(turn, " If you answer ${names[1]}, I have ${names[2]} ready.", " I expect ${names[1]}, and then ${names[2]}.",
-                " Your likeliest reply is ${names[1]}; my idea after it is ${names[2]}.")
+            text += say(turn, " If Stockfish answers ${names[1]}, I have ${names[2]} ready.", " I expect ${names[1]}, and then ${names[2]}.",
+                " Stockfish's likeliest reply is ${names[1]}; my idea after it is ${names[2]}.")
             if (arrows.none { it.uci == pv[1].take(4) }) arrows.add(Mark(pv[1].take(4), Kind.EXPECTED))
             if (arrows.none { it.uci == pv[2].take(4) }) arrows.add(Mark(pv[2].take(4), Kind.PLAN))
         }
         return Tactic(kind, text, arrows.take(7))
     }
     val room = freeSquares(after, king, me).let { if (it == 0) "no free square" else if (it == 1) "only one free square" else null }
-    val exposed = room?.let { " Your king on ${at(king)} has $it." }.orEmpty()
+    val exposed = room?.let { " Stockfish's king on ${at(king)} has $it." }.orEmpty()
     val offered = see(after, to) - points(before.getPiece(to))
 
     if (score > 9000 && !after.isMated) {
@@ -121,9 +121,9 @@ fun tactic(past: List<String>, line: Line, turn: Int): Tactic? {
             if (target != to && held != Piece.NONE && held.pieceSide == them && reply.from != target &&
                 reaches(after, reply.from, target) && !reaches(next, reply.to, target) && isCapture(next, follow)) {
                 draw(reply.from, target, Kind.GUARD); draw(follow.from, target)
-                return result("deflection", say(turn, "$san is a deflection.", "I want your defender somewhere else: $san.",
-                    "$san asks your ${kind(after, reply.from)} to leave its post.") +
-                    " Your ${kind(after, reply.from)} on ${at(reply.from)} guards the ${kind(after, target)} on ${at(target)}; " +
+                return result("deflection", say(turn, "$san is a deflection.", "I want a defender somewhere else: $san.",
+                    "$san asks Stockfish's ${kind(after, reply.from)} to leave its post.") +
+                    " Stockfish's ${kind(after, reply.from)} on ${at(reply.from)} guards the ${kind(after, target)} on ${at(target)}; " +
                     "if it moves to ${at(reply.to)}, that guard is gone.")
             }
         }
@@ -144,24 +144,17 @@ fun tactic(past: List<String>, line: Line, turn: Int): Tactic? {
         }
         threatened?.let { draw(it.from, it.to) }
         return result("sacrifice", say(turn, "$san! I'm offering my $piece on ${at(to)}.", "A gift, with strings: $san leaves my $piece to be taken.",
-            "Time to be brave. $san gives you the chance to take my $piece.") + why + exposed)
+            "Time to be brave. $san gives Stockfish the chance to take my $piece.") + why + exposed)
     }
     if (threatened != null && score >= 0) {
         draw(threatened.from, threatened.to)
         return result("mate threat", say(turn, "$san sets a trap in plain sight: next I threaten mate on ${at(threatened.to)}.",
-            "Look at ${at(threatened.to)}. After $san I am threatening to mate you there.",
-            "$san, and your king needs attention: mate on ${at(threatened.to)} is the threat.") + exposed)
+            "Look at ${at(threatened.to)}. After $san I am threatening mate there.",
+            "$san, and Stockfish's king needs attention: mate on ${at(threatened.to)} is the threat.") + exposed)
     }
 
     // The next tactics are only claimed when the engine also says they pay.
     if (score >= 150 && pv.size >= 3) {
-        val next = boardOf(past + pv.take(2))
-        val follow = legal(next, pv[2])
-        val reply = legal(after, pv[1])
-        if (follow != null && reply != null) {
-            val target = follow.to
-            val held = after.getPiece(target)
-        }
         // Interference: the moved piece stands on the line between their rook, bishop or queen and what it guards.
         for (guard in board64) {
             val g = before.getPiece(guard)
@@ -174,8 +167,8 @@ fun tactic(past: List<String>, line: Line, turn: Int): Tactic? {
             draw(guard, cut, Kind.GUARD)
             board64.firstOrNull { reaches(after, it, cut) && after.getPiece(it).pieceSide == me }?.let { draw(it, cut) }
             return result("interference", say(turn, "$san gets in the way, on purpose.", "Sometimes a piece is best used as a wall: $san.",
-                "$san cuts a line you were relying on.") +
-                " Your ${kind(after, guard)} on ${at(guard)} no longer sees the ${kind(after, cut)} on ${at(cut)}.")
+                "$san cuts a line Stockfish was relying on.") +
+                " Stockfish's ${kind(after, guard)} on ${at(guard)} no longer sees the ${kind(after, cut)} on ${at(cut)}.")
         }
     }
     if (score >= 50) {
@@ -187,8 +180,8 @@ fun tactic(past: List<String>, line: Line, turn: Int): Tactic? {
         motifs(past + line.move).firstOrNull { it.first == "discovered" || see(after, to) == 0 }?.let { (name, words) ->
             marks(past, line.move).filter { it.kind == Kind.THREAT }.forEach { if (arrows.none { a -> a.uci == it.uci }) arrows.add(it) }
             val opening = say(turn, "I've spotted something.", "Watch the geometry here.", "Tactics time.")
-            val text = if (name == "discovered") "$opening $san ${words.replaceFirst("the ", "my ").replace(" on the ", " on your ")}."
-                else "$opening With $san my $piece ${words.replace("the ", "your ")}."
+            val text = if (name == "discovered") "$opening $san ${words.replaceFirst("the ", "my ").replace(" on the ", " on Stockfish's ")}."
+                else "$opening With $san my $piece ${words.replace("the ", "Stockfish's ")}."
             return result(name, text)
         }
     }

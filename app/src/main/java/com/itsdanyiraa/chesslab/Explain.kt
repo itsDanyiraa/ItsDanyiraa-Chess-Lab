@@ -38,7 +38,7 @@ fun steps(line: List<String>, label: String, best: String, reply: String): List<
         teamwork(line.dropLast(1), line.last(), line.size / 2, if (white) "Black" else "White", if (white) "White" else "Black")?.let { team ->
             found.add(Step("Team play", sanOf(line).last(), line, team.marks.map { it.uci }, 0xD05B8CE8, note = team.text))
         }
-        planAfter(line)?.let {
+        planAfter(line)?.takeUnless { it.key in listOf("isolated", "backward") && sharp(board) }?.let {
             val mover = boardOf(line).sideToMove.flip()
             found.add(Step("Plan: ${it.key}", it.square.name.lowercase(), line, listOf(it.square.name.lowercase()),
                 0xD0FFD54F, note = describe(it, mover, line.size / 2)))

@@ -95,7 +95,7 @@ fun BackupScreen(onMenu: () -> Unit) {
         AlertDialog(
             onDismissRequest = { pending = null },
             title = { Text("Replace your current data?") },
-            text = { Text("Merge keeps what is on this phone and adds what is missing. Replace discards newer games. This backup has $count saved games and rating ${backup.prefs["game"]?.get("rating") ?: 1000}. " +
+            text = { Text("Merge keeps what is on this phone and adds what is missing. Replace discards newer games. This backup has $count saved games and rating ${backup.prefs["game"]?.get("rating") ?: 300}. " +
                 "Current data will be replaced; a safety copy is kept.") },
             confirmButton = { TextButton(onClick = {
                 message = runCatching {

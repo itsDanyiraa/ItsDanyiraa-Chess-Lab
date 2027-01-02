@@ -6,7 +6,8 @@ import org.junit.Test
 class V405Test {
     @Test fun onlyRepeatedWeaknessesGetTheLongNote() {
         val known = listOf(Weakness("fork", 4, 6, "medium", "ongoing"), Weakness("pin", 1, 6, "low", "ongoing"))
-        assertTrue("4" in deeper("fork", known, 0)!!)
+        // Says it is familiar without quoting the internal game count.
+        assertTrue("before" in deeper("fork", known, 0)!! && "4" !in deeper("fork", known, 0)!!)
         assertNull(deeper("pin", known, 0))
         assertNull(deeper("mate", known, 0))
     }

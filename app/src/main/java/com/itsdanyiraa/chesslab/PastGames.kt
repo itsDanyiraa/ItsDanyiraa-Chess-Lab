@@ -67,7 +67,7 @@ fun pastRemark(line: List<String>, youWhite: Boolean, past: Pair<Map<String, Int
     fun seen(kind: String) = (counts[kind] ?: 0).takeIf { it >= 3 }
     if (slip != null) {
         val n = seen(slip.kind) ?: return null
-        val times = "$n of your last $total games with me"
+        val times = if (n * 2 >= total) "many of our recent games" else "a few of our recent games"
         return slip.kind to when (slip.kind) {
             "loose" -> listOf("That ${slip.piece} was there to be won. I've seen this in $times. Before you move on, ask what is attacking each piece.",
                 "I'll take that ${slip.piece}. A loose piece has turned up in $times, so count defenders before every move.")[variant % 2]
@@ -76,14 +76,14 @@ fun pastRemark(line: List<String>, youWhite: Boolean, past: Pair<Map<String, Int
             "rim" -> listOf("A knight on the edge reaches fewer squares. You've put one there early in $times.",
                 "Out to the rim again, as in $times. Knights usually do more nearer the centre.")[variant % 2]
             else -> listOf("There was something free for you a moment ago. That has slipped by in $times. Check every capture first.",
-                "You had a piece for the taking just then. It's a pattern from $times, so look at captures before anything else.")[variant % 2]
+                "You had a piece for the taking just then. I remember it from $times, so look at captures before anything else.")[variant % 2]
         }
     }
     // The other side of the comparison: an old habit you have avoided so far.
     if (line.size in 40..41) {
         val n = seen("loose") ?: return null
         if (now.none { it.kind == "loose" })
-            return "careful" to "Twenty moves in and you haven't lost a loose piece. In $n of your last $total games you had by the end. Keep checking."
+            return "careful" to "Twenty moves in with no loose piece lost. That has caught you in earlier games, so this is progress. Keep checking."
     }
     return null
 }

@@ -7,7 +7,7 @@ fun memory(games: List<Record>): String? {
     val common = mine.map { opening(it.moves) }.filter { it != "Not recognised" }
         .groupingBy { it }.eachCount().maxByOrNull { it.value }
     if (common != null && common.value >= 3 && mine.size % 2 == 0)
-        return "The ${common.key} again? It's in ${common.value} of our ${mine.size} saved games."
+        return "The ${common.key} again? We keep finding our way into it."
     val last = mine.last()
     if (last.result == "1/2-1/2") return "We drew last time. I want a result today."
     val youWon = (last.result == "1-0") == (last.black == "Chery Tina")

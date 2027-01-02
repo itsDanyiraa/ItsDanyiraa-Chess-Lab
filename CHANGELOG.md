@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.1.0
+- Pawn-structure comments are silent while tactics decide the position, and otherwise state the compensation and the engine's verdict.
+- Back-rank, sacrifice, conversion, passed-pawn, mate-threat and defensive-resource notes, each checked on the board.
+- Arena tactic explanations address Stockfish, not the viewer.
+- Natural wording for remembered habits; strengths in the tracker.
+- Lazy saved-games list, background memory work, synced file writes, Arena history kept on merge.
+
 ## 4.0.10
 - Merge restore; atomic file writes; cached tracker work off the main thread; unsettled exchanges are not scored.
 

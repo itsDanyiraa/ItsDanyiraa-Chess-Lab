@@ -26,7 +26,12 @@ fun TrackerPanel(context: Context, games: List<Record>) {
     val analysed = loaded?.second.orEmpty()
     val shown = events.filter { colour == null || it.colour == colour }
     val weak = remember(colour, loaded) { weaknesses(games, events, analysed, colour) }
-    val habitsHere = remember(colour) { habits(if (colour == null) games else games.filter { (if (colour == 0) it.white else it.black) == "You" }) }
+    val habitsHere by produceState(emptyList<Habit>(), colour, games) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { habits(if (colour == null) games else games.filter { (if (colour == 0) it.white else it.black) == "You" }) }
+                .getOrDefault(emptyList())
+        }
+    }
     Column(Modifier.fillMaxWidth().background(BrandPanel, RoundedCornerShape(20.dp)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Tactical tracker", style = MaterialTheme.typography.titleMedium, color = BrandLilac)
@@ -39,15 +44,20 @@ fun TrackerPanel(context: Context, games: List<Record>) {
             val found = shown.count { it.theme == theme && it.success }
             val missed = shown.count { it.theme == theme && !it.success }
             val w = weak.firstOrNull { it.theme == theme }
-            Text("${theme.replaceFirstChar { it.uppercase() }}: $found found, $missed missed")
+            Text("${themeName(theme)}: $found found, $missed missed")
             ThinBar(found.toFloat() / (found + missed), BrandWin, Modifier.fillMaxWidth())
             if (w != null) Text(if (w.confidence == "low") "Too few games to call this a habit"
                 else "Recurring, ${w.confidence} confidence, ${if (w.status == "ongoing") "stable" else w.status}",
                 style = MaterialTheme.typography.labelSmall)
         }
+        val good = strengths(events, colour)
+        if (good.isNotEmpty()) {
+            Text("Strengths", color = BrandLilac)
+            good.forEach { Text(themeName(it), style = MaterialTheme.typography.bodySmall) }
+        }
         if (habitsHere.isNotEmpty()) {
             Text("Playing habits", color = BrandLilac)
-            habitsHere.forEach { Text("${it.key.removePrefix("opening:")} · ${it.games} of ${it.total} games, ${it.trend}", style = MaterialTheme.typography.bodySmall) }
+            habitsHere.forEach { Text("${habitName(it.key)} · ${it.games} of ${it.total} games, ${it.trend}", style = MaterialTheme.typography.bodySmall) }
         }
     }
 }

@@ -18,6 +18,12 @@ fun parseScore(line: String): Int? {
     return if (type == "cp") n else if (n > 0) 10000 - n else -10000 - n
 }
 
+/**
+ * A search stopped by the clock can end on a provisional "lowerbound" or "upperbound" report, whose line is
+ * cut to a move or two. It only counts when there is no completed line for that rank.
+ */
+fun keeps(info: String, haveLine: Boolean) = !haveLine || (" lowerbound " !in info && " upperbound " !in info)
+
 /** UCI client for the bundled Stockfish process. Call off the main thread. */
 class Engine(private val dir: String) {
     @Volatile private var process: Process? = null
@@ -57,7 +63,8 @@ class Engine(private val dir: String) {
             val score = parseScore(text)
             val pv = text.substringAfter(" pv ", "").substringBefore(" ")
             val rank = Regex("multipv (\\d+)").find(text)?.groupValues?.get(1)?.toInt() ?: 1
-            if (score != null && pv.isNotEmpty()) lines[rank] = Line(pv, score, text.substringAfter(" pv ").trim().split(" "))
+            if (score != null && pv.isNotEmpty() && keeps(text, rank in lines))
+                lines[rank] = Line(pv, score, text.substringAfter(" pv ").trim().split(" "))
         }.split(" ")[1]
         return best to lines.values.toList()
     }

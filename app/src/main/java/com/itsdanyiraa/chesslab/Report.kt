@@ -27,7 +27,7 @@ fun gameStat(record: Record, plies: List<Ply>): GameStat? {
 private val advice = mapOf("hanging" to "leaving pieces that can be captured", "defender" to "moving away defenders",
     "fork" to "allowing forks", "pin" to "allowing pins", "skewer" to "allowing skewers", "mate" to "allowing mating attacks",
     "material" to "losing material in exchanges", "missed mate" to "missing checkmates", "missed fork" to "missing forks",
-    "missed pin" to "missing pins", "discovered" to "allowing discovered attacks", "early queen" to "bringing the queen out early",
+    "missed pin" to "missing pins", "back rank" to "leaving the back rank weak", "discovered" to "allowing discovered attacks", "early queen" to "bringing the queen out early",
     "conversion" to "letting winning positions slip")
 
 /** Habits seen in at least NEEDED different games, most frequent first. */

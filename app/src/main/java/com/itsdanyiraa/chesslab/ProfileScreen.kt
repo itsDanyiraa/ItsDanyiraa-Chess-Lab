@@ -188,11 +188,13 @@ fun ProfileScreen(onMenu: () -> Unit) {
                 if (waitingGames.isNotEmpty()) OutlinedButton(enabled = !studying, onClick = { studying = true }) {
                     Text(if (studying) "Studying\u2026 ${waitingGames.size} left" else "Let Tina study ${waitingGames.size} unreviewed games")
                 }
-                val progress = remember(finished) {
-                    growth(mistakeThemes(learned) { g ->
-                        val file = java.io.File(context.filesDir, "analysis/${g.time}.txt")
-                        if (file.exists()) decodeAnalysis(g.moves, file.readText()) else null
-                    }).mapIndexedNotNull { i, w -> growthWords(w, i)?.let { w to it } }.take(4)
+                val progress by produceState(emptyList<Pair<Weakness, String>>(), finished) {
+                    value = withContext(Dispatchers.Default) {
+                        runCatching {
+                            growth(mistakeThemes(learned) { cachedPlies(context, it) })
+                                .mapIndexedNotNull { i, w -> growthWords(w, i)?.let { w to it } }.take(4)
+                        }.getOrDefault(emptyList())
+                    }
                 }
                 if (progress.isNotEmpty()) Panel("Your progress") {
                     progress.forEach { (w, words) ->
@@ -203,9 +205,12 @@ fun ProfileScreen(onMenu: () -> Unit) {
                 }
                 TrackerPanel(context, learned)
                 Text("What Tina remembers", style = MaterialTheme.typography.titleMedium, color = lilac)
-                val known = remember { habits(learned) }
-                if (known.isEmpty()) Text("I need to see a habit in at least three games before I trust it.")
-                known.forEachIndexed { i, h ->
+                val known by produceState<List<Habit>?>(null) {
+                    value = withContext(Dispatchers.Default) { runCatching { habits(learned) }.getOrDefault(emptyList()) }
+                }
+                if (known == null) Text("Reading your games\u2026")
+                else if (known!!.isEmpty()) Text("I need to see a habit in at least three games before I trust it.")
+                known.orEmpty().forEachIndexed { i, h ->
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(card).padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(sentence(h, i))
@@ -246,7 +251,7 @@ fun ProfileScreen(onMenu: () -> Unit) {
                 val rivals = games.filter { it.white == "Chery Tina" || it.black == "Chery Tina" }.reversed()
                 if (rivals.isEmpty()) Panel("No matches yet") { Text("Finish a game against Tina to start your rivalry.") }
                 else Panel("You against Tina") { Text("${stats.wins} wins, ${stats.draws} draws, ${stats.losses} losses in ${stats.games} games") }
-                rivals.forEach { g ->
+                rivals.take(40).forEach { g ->
                     val mine = if (g.white == "Chery Tina") "0-1" else "1-0"
                     val result = if (g.result == "1/2-1/2") "Draw" else if (g.result == mine) "Won" else "Lost"
                     Surface(onClick = { opened = g }, modifier = Modifier.fillMaxWidth(), color = card, shape = RoundedCornerShape(16.dp)) {
@@ -259,6 +264,8 @@ fun ProfileScreen(onMenu: () -> Unit) {
                     }
                 }
             }
+            if (tab == 3 && games.count { it.white == "Chery Tina" || it.black == "Chery Tina" } > 40)
+                Text("Older games are all in Saved games & review.", style = MaterialTheme.typography.bodySmall, color = lilac)
             if (tab == 2) {
                 if (reviewed.size >= 2) Panel("Accuracy by game") { LineChart(reviewed.takeLast(20).map { it.accuracy.toInt() }) }
                 val labels = reviewed.flatMap { it.labels }
