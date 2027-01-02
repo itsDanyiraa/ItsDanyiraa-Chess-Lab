@@ -1,5 +1,8 @@
 # Changelog
 
+## 4.0.9
+- Tactical tracker (found and missed, by colour, trend and confidence); multi-move line steps with other defences; weakness-aware greeting.
+
 ## 4.0.8
 - Arena: Tina and Stockfish now play the engine's best move from the identical full-strength search. The style filter no longer changes Arena moves (it still applies to your games against Tina).
 - Arena: before a tactical move Tina explains it with arrows: mate, mate threats, sacrifices, deflection, interference, overloaded defenders, forks, pins, skewers, discovered attacks and longer combinations.

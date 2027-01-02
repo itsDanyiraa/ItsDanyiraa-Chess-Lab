@@ -8,6 +8,8 @@ data class Release(val version: String, val date: String, val added: String = ""
 }
 
 val releases = listOf(
+    Release("4.0.9", "2 January 2027", added = "Tactical tracker in Profile, split by White and Black.\nStep through the engine's multi-move line with arrows.",
+        engine = "Tina's opening words can mention a recurring weakness for the colour you play."),
     Release("4.0.8", "2 January 2027", improved = "In the Arena, both players now play the engine's best move from the same search.",
         fixed = "A stopped chess engine is started again.",
         engine = "Before a tactical move, Tina explains what she sees and shows it with arrows."),

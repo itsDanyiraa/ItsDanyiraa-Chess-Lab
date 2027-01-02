@@ -201,6 +201,7 @@ fun ProfileScreen(onMenu: () -> Unit) {
                         Text("${w.games} of ${w.total} analysed games", style = MaterialTheme.typography.labelSmall, color = lilac)
                     }
                 }
+                TrackerPanel(context, learned)
                 Text("What Tina remembers", style = MaterialTheme.typography.titleMedium, color = lilac)
                 val known = remember { habits(learned) }
                 if (known.isEmpty()) Text("I need to see a habit in at least three games before I trust it.")

@@ -1,0 +1,45 @@
+package com.itsdanyiraa.chesslab
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+fun cachedPlies(context: Context, g: Record): List<Ply>? = java.io.File(context.filesDir, "analysis/${g.time}.txt")
+    .let { if (it.exists()) decodeAnalysis(g.moves, it.readText()) else null }
+
+@Composable
+fun TrackerPanel(context: Context, games: List<Record>) {
+    var colour by remember { mutableStateOf<Int?>(null) }
+    val events = remember { tactics(games) { cachedPlies(context, it) } }
+    val analysed = remember { games.filter { cachedPlies(context, it) != null }.map { it.time }.toSet() }
+    val shown = events.filter { colour == null || it.colour == colour }
+    val weak = remember(colour) { weaknesses(games, events, analysed, colour) }
+    val habitsHere = remember(colour) { habits(if (colour == null) games else games.filter { (if (colour == 0) it.white else it.black) == "You" }) }
+    Column(Modifier.fillMaxWidth().background(BrandPanel, RoundedCornerShape(20.dp)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Tactical tracker", style = MaterialTheme.typography.titleMedium, color = BrandLilac)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(null to "Both", 0 to "White", 1 to "Black").forEach { (c, n) -> FilterChip(colour == c, { colour = c }, { Text(n) }) }
+        }
+        if (shown.isEmpty()) Text("Nothing verified yet. Analysed games fill this in.")
+        shown.map { it.theme }.distinct().forEach { theme ->
+            val found = shown.count { it.theme == theme && it.success }
+            val missed = shown.count { it.theme == theme && !it.success }
+            val w = weak.firstOrNull { it.theme == theme }
+            Text("${theme.replaceFirstChar { it.uppercase() }}: $found found, $missed missed")
+            ThinBar(found.toFloat() / (found + missed), BrandWin, Modifier.fillMaxWidth())
+            if (w != null) Text(if (w.confidence == "low") "Too few games to call this a habit"
+                else "Recurring, ${w.confidence} confidence, ${if (w.status == "ongoing") "stable" else w.status}",
+                style = MaterialTheme.typography.labelSmall)
+        }
+        if (habitsHere.isNotEmpty()) {
+            Text("Playing habits", color = BrandLilac)
+            habitsHere.forEach { Text("${it.key.removePrefix("opening:")} · ${it.games} of ${it.total} games, ${it.trend}", style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}

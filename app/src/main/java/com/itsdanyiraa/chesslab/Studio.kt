@@ -142,8 +142,17 @@ fun Studio(game: Record, onBack: () -> Unit) {
         else -> Mood.CALM
     }
 
+    // The opponent's other defences, asked for once per position.
+    var defences by remember(line) { mutableStateOf<List<Line>>(emptyList()) }
+    LaunchedEffect(line, ideas) {
+        val first = ideas.firstOrNull()?.move.orEmpty()
+        if (first.isNotEmpty() && !isOver(boardOf(line + first))) runCatching {
+            defences = withContext(Dispatchers.IO) { engine.top(line + first) }
+        }
+    }
     val explained = if (tab == 1) emptyList()
-        else current?.let { steps(line, it.label, it.best, it.reply) }.orEmpty()
+        else current?.let { steps(line, it.label, it.best, it.reply) }.orEmpty() +
+            ideas.firstOrNull()?.let { pvSteps(line, it.pv, it.score, defences) }.orEmpty()
     // Start on the move her words name.
     var chosen by remember(line, explained.size) {
         val named = explained.indexOfFirst { it.title.startsWith("Better") && text.contains("${it.san} was") }
