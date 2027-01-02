@@ -100,7 +100,6 @@ fun ReviewScreen(onMenu: () -> Unit) {
                     Text("  ›", style = MaterialTheme.typography.titleLarge, color = BrandLilac)
                 }
             }
-        }
         } }
     }
 }

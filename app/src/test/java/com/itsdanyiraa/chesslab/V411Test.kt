@@ -111,4 +111,11 @@ class V411Test {
             found.marks.forEach { assertTrue(it.uci.matches(Regex("[a-h][1-8][a-h][1-8]"))) }
         }
     }
+
+    @Test fun aProvisionalEngineReportDoesNotReplaceTheFullLine() {
+        val cut = "info depth 24 score cp 40 upperbound nodes 5 pv e2e4"
+        assertFalse(keeps(cut, true))
+        assertTrue(keeps(cut, false))
+        assertTrue(keeps("info depth 23 score cp 32 nodes 5 pv e2e4 e7e5 g1f3", true))
+    }
 }
