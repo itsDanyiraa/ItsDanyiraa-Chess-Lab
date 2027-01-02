@@ -8,6 +8,10 @@ data class Release(val version: String, val date: String, val added: String = ""
 }
 
 val releases = listOf(
+    Release("4.1.0", "2 January 2027", added = "Strengths in the tactical tracker.",
+        improved = "Long lists of saved games scroll smoothly, and memory is worked out in the background.\nMerging a backup also brings back older Arena matches.",
+        fixed = "Tina no longer speaks to you as if you were Stockfish in the Arena.\nMaterial losses are only counted once the exchanges have finished.",
+        engine = "Pawn weaknesses are judged with the tactics and the engine's verdict.\nBack-rank mates, winning positions, passed pawns and sacrifices are explained.\nRemembered habits are said in plain words."),
     Release("4.0.10", "2 January 2027", added = "Merge a backup into your current data.",
         improved = "The tactical tracker loads without freezing the screen.",
         fixed = "Files are saved more safely.\nMove lines no longer claim a material result in the middle of an exchange."),

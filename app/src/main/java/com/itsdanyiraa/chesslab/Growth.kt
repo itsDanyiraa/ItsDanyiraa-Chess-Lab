@@ -24,7 +24,7 @@ fun growth(played: List<Set<String>>): List<Weakness> = played.flatten().distinc
 
 private val plain = mapOf("hanging" to "leaving pieces loose", "defender" to "moving a defender away", "fork" to "forks",
     "pin" to "pins", "skewer" to "skewers", "discovered" to "discovered attacks", "mate" to "king safety",
-    "missed mate" to "spotting checkmates", "material" to "counting exchanges", "missed fork" to "finding forks",
+    "missed mate" to "spotting checkmates", "material" to "counting exchanges", "back rank" to "back-rank safety", "missed fork" to "finding forks",
     "missed pin" to "finding pins")
 
 /** Said in Tina's words, and only with enough games behind it. */
@@ -76,6 +76,7 @@ fun practice(theme: String): String = when (theme.removePrefix("missed ")) {
     "fork", "pin", "skewer", "discovered" -> "Practice: Puzzles from my mistakes, looking for ${if (theme == "discovered") "discovered attacks" else theme.removePrefix("missed ") + "s"}."
     "hanging", "defender", "material" -> "Practice: replay your puzzles and count attackers and defenders before moving."
     "mate" -> "Practice: puzzles, then the Queen mate and Rook mate exercises."
+    "back rank" -> "Practice: before each rook or queen move, check both back ranks."
     else -> "Practice: Puzzles from my mistakes."
 }
 
@@ -121,14 +122,15 @@ private val steps = mapOf(
     "pin" to "Check what stands behind each piece on the enemy's bishop, rook and queen lines.",
     "skewer" to "Keep your king and queen off lines where something valuable stands behind them.",
     "mate" to "First every check against your king, then every square it can run to.",
+    "back rank" to "Look along your first rank: if your king cannot step forward, make it a square.",
     "material" to "Count attackers and defenders, then play the exchange through in your head.")
 
 /** A repeated weakness earns a step-by-step note and a look back; anything else stays short. */
 fun deeper(theme: String?, known: List<Weakness>, turn: Int): String? {
     val w = known.firstOrNull { it.theme == theme && it.confidence != "low" } ?: return null
     val how = steps[w.theme.removePrefix("missed ")] ?: "Compare two candidate moves before you choose."
-    val back = listOf("We've met this one before, in ${w.games} of your games.", "This is a familiar one: ${w.games} games now.",
-        "You and I have seen this in ${w.games} games.")[turn % 3]
+    val back = listOf("I've noticed this one catching you before.", "This is a familiar one from your earlier games.",
+        "You and I have seen this before.")[turn % 3]
     return "$back $how"
 }
 

@@ -12,14 +12,6 @@ data class Advice(val theme: String?, val text: String)
 
 val badLabels = listOf("Inaccuracy", "Mistake", "Blunder", "Missed Win")
 
-private fun material(b: Board, white: Boolean) = Square.entries.filter { it.name != "NONE" }.sumOf {
-    val p = b.getPiece(it)
-    if (p.name == "NONE") 0 else {
-        val v = mapOf("PAWN" to 1, "KNIGHT" to 3, "BISHOP" to 3, "ROOK" to 5, "QUEEN" to 9)[p.pieceType.name] ?: 0
-        if ((p.pieceSide.name == "WHITE") == white) v else -v
-    }
-}
-
 /** A piece the moved one was guarding, safe before the move and winnable after it. */
 private fun abandoned(moves: List<String>): String? {
     val before = boardOf(moves.dropLast(1))
@@ -65,7 +57,8 @@ fun advise(moves: List<String>, ply: Ply, owner: String = "You"): Advice {
     val tina = owner == TINA
     val ends = if (owner == "You") "you end up" else if (tina) "Tina ends up" else "$owner ends up"
     fun said(theme: String?, text: String) = Advice(theme, voiced(text, owner))
-    if (after.isMated) return said(null, "$san is checkmate. " + pick(n, "Nothing left to answer it.", "The king has no way out."))
+    if (after.isMated) return said(null, "$san is checkmate. " + if (backRankMated(after))
+        "The king had no escape square on the back rank." else pick(n, "Nothing left to answer it.", "The king has no way out."))
     val best = if (ply.best.isEmpty()) "" else sanOf(past + ply.best).last()
     if (ply.label in badLabels) {
         val open = if (tina) pick(n, "That was Tina's mistake.", "Tina got this one wrong.", "This one is on Tina.", "Tina has to own this one.")
@@ -73,22 +66,29 @@ fun advise(moves: List<String>, ply: Ply, owner: String = "You"): Advice {
         val reasons = if (ply.best.isNotEmpty() && ply.best != moves.last()) why(past, ply.best) else emptyList()
         val tail = if (best.isEmpty() || ply.best == moves.last()) "" else
             " $best was stronger" + if (reasons.isEmpty()) "." else ": it ${reasons.joinToString(" and ")}."
-        fun say(theme: String?, reason: String) = said(theme, "$open $reason$tail")
-        if (ply.after < -9000) return say("mate", "$san allows a forced checkmate.")
+        val context = listOfNotNull(conversionNote(past, moves.last(), ply, true), endgameNote(past, moves.last(), ply, true))
+            .joinToString("") { " $it" }
+        fun say(theme: String?, reason: String) = said(theme, "$open $reason$tail$context")
+        if (ply.after < -9000) {
+            val mate = mateLine(moves, ply.pv)
+            if (mate != null && backRankMated(mate.second)) return say("back rank", "$san leaves the king with no escape square on the back rank, " +
+                (if (mate.first.size == 1) "and ${mate.first[0]} is mate." else "and the engine's line ends in ${mate.first.last()}.") +
+                if (ply.best.isNotEmpty() && makesLuft(past, ply.best)) " A square to run to was needed first." else "")
+            return say("mate", "$san allows a forced checkmate" + if (mate != null && mate.first.size == 1) ": ${mate.first[0]}." else ".")
+        }
         if (ply.before > 9000) return say("missed mate", "There was a forced checkmate here.")
         abandoned(moves)?.let { return say("defender", "That piece was protecting the $it, which can now be won.") }
         hanging(after)?.let { return say("hanging", "After $san, the ${it.first} on ${it.second.name.lowercase()} can be won.") }
         if (ply.reply.isNotEmpty()) motifs(moves + ply.reply).firstOrNull()?.let {
             return say(it.first, "The reply ${sanOf(moves + ply.reply).last()} ${it.second}.")
         }
-        runCatching {
-            val line = ply.pv.take(ply.pv.size.coerceAtMost(6) / 2 * 2)
-            val white = n % 2 == 1
-            val lost = material(boardOf(past), white) - material(boardOf(moves + line), white)
-            if (line.isNotEmpty() && lost >= 2) return say("material", "In the engine's line, $ends about $lost points of material down.")
+        // Counted only where the exchanges have finished, so a half-played sequence is never called a loss.
+        settledSwing(past, listOf(moves.last()) + ply.pv)?.let { swing ->
+            if (swing <= -2) return say("material", "In the engine's line, $ends about ${-swing} points of material down." +
+                (if (offersMaterial(past, moves.last())) " As a sacrifice it does not work." else ""))
         }
         if (ply.best.isNotEmpty() && ply.best != moves.last()) motifs(past + ply.best).firstOrNull()?.let {
-            return said("missed " + it.first, "$open $best was available: it ${it.second}.")
+            return said("missed " + it.first, "$open $best was available: it ${it.second}.$context")
         }
         return say(null, pick(n, "Nothing drops at once, but the position gets harder from here.",
             "This one is subtle: it gives up some control without losing material.",
@@ -101,18 +101,24 @@ fun advise(moves: List<String>, ply: Ply, owner: String = "You"): Advice {
         "Brilliant" -> "Tina sacrificed here, and it holds up."
         "Great" -> "A strong choice by Tina: the other moves were much weaker."
         "Book" -> "Tina stayed in known opening territory."
-        "Best" -> pick(n, "Tina matched the engine's first choice.", "Tina found the top move here.")
-        else -> pick(n, "A sound move by Tina.", "Tina kept it solid here.")
+        "Best" -> pick(n, "Tina matched the engine's first choice.", "Tina found the top move here.", "The engine agrees with Tina.")
+        else -> ""
     } else when (ply.label) {
         "Brilliant" -> "Brilliant! A real sacrifice that holds up."
         "Great" -> "Great find. The alternatives were much weaker."
         "Book" -> pick(n, "Known opening territory.", "Straight from the opening book.")
-        "Best" -> pick(n, "Spot on, that's the engine's choice.", "Exactly the move.", "Sharp eyes.")
-        else -> pick(n, "A sound move.", "That works.", "Solid and sensible.")
+        "Best" -> pick(n, "Spot on, that's the engine's choice.", "Exactly the move.", "Sharp eyes.", "The engine agrees.")
+        else -> ""
     }
     val motif = motifs(moves).firstOrNull()
     val reasons = why(past, moves.last())
-    return said(motif?.first, "$praise " + if (reasons.isNotEmpty()) "$san ${reasons.joinToString(" and ")}." else idea(past, moves.last()))
+    val main = if (reasons.isNotEmpty()) "$san ${reasons.joinToString(" and ")}." else idea(past, moves.last())
+    val more = listOfNotNull(sacrificeVerdict(past, moves.last(), ply.after, ply.pv), threatNote(past, moves.last(), ply.after),
+        conversionNote(past, moves.last(), ply, false), endgameNote(past, moves.last(), ply, false))
+    // Taking back or stepping out of check is expected, so it is described without applause.
+    val routine = ply.label == "Best" && (boardOf(past).isKingAttacked ||
+        past.isNotEmpty() && past.last().substring(2, 4) == moves.last().substring(2, 4))
+    return said(motif?.first, (listOf(if (routine) "" else praise, main) + more).filter { it.isNotEmpty() }.joinToString(" "))
 }
 
 private val focus = mapOf("defender" to "Before moving a piece, check what it is protecting.",
@@ -120,7 +126,8 @@ private val focus = mapOf("defender" to "Before moving a piece, check what it is
     "mate" to "Check your king's safety and every enemy check first.",
     "missed mate" to "Look at every check before anything else.",
     "fork" to "Watch for one piece attacking two at once.", "pin" to "Watch the lines behind your pieces for pins.",
-    "material" to "Count the whole exchange before you start it.")
+    "material" to "Count the whole exchange before you start it.",
+    "back rank" to "Give your king an escape square before the heavy pieces arrive.")
 
 /** Summary for one colour (0 White, 1 Black), built only from this game's verified findings. */
 fun insight(moves: List<String>, plies: List<Ply>, colour: Int, owner: String = "You"): String {

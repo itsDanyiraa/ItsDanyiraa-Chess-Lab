@@ -55,7 +55,7 @@ class V372Test {
         assertTrue(slips(wander, 0).any { it.kind == "knight" && it.ply == 4 })
         val (kind, text) = pastRemark(wander, true, mapOf("knight" to 4) to 10)!!
         assertEquals("knight", kind)
-        assertTrue(text, "4 of your last 10 games" in text)
+        assertTrue(text, "recent games" in text && text.none { it.isDigit() })
         assertNull(pastRemark(wander, true, mapOf("knight" to 2) to 10))
         assertNull(pastRemark(wander.take(3), true, mapOf("knight" to 4) to 10))
         // Tina's knight is not your habit.

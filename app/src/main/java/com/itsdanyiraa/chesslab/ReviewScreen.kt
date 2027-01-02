@@ -58,18 +58,24 @@ fun ReviewScreen(onMenu: () -> Unit) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 8.dp)) { Studio(open) { game = null } }
         return
     }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp).verticalScroll(rememberScrollState()),
+    // Only the rows on screen are built, so a large library scrolls smoothly.
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp), list,
         horizontalAlignment = Alignment.CenterHorizontally) {
-        TextButton(onClick = onMenu) { Text("\u2190 Back") }
-        Text("Saved games", style = MaterialTheme.typography.headlineSmall)
-        Text("Tap a game to open its analysis", color = BrandLilac, style = MaterialTheme.typography.bodySmall)
-        if (games.isEmpty()) Text("No finished games yet. Completed games appear here.")
-        games.forEach { g ->
+        item {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                TextButton(onClick = onMenu) { Text("\u2190 Back") }
+                Text("Saved games", style = MaterialTheme.typography.headlineSmall)
+                Text("Tap a game to open its analysis", color = BrandLilac, style = MaterialTheme.typography.bodySmall)
+                if (games.isEmpty()) Text("No finished games yet. Completed games appear here.")
+            }
+        }
+        items(games.size) { at -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val g = games[at]
             val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(g.time))
             val side = if (g.white == "You") "1-0" else if (g.black == "You") "0-1" else null
             val outcome = if (side == null) "Local" else if (g.result == "1/2-1/2") "Draw" else if (g.result == side) "Won" else "Lost"
             val day = java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG)
-            val at = games.indexOf(g)
             if (at == 0 || day.format(java.util.Date(games[at - 1].time)) != day.format(java.util.Date(g.time)))
                 Text(day.format(java.util.Date(g.time)), Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
                     style = MaterialTheme.typography.titleSmall)
@@ -95,5 +101,6 @@ fun ReviewScreen(onMenu: () -> Unit) {
                 }
             }
         }
+        } }
     }
 }

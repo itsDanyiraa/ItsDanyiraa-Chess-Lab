@@ -88,7 +88,13 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
     val aiTurn = ai && legal.isNotEmpty() && (board.sideToMove.name == "WHITE") != white
     var error by remember { mutableStateOf("") }
     var eval by remember { mutableStateOf("") }
-    val wing = remember { if (ai) attackedWing(habits(since(loadGames(context), prefs.getLong("memorySince", 0)))) else null }
+    // Reading every saved game takes a while in a large library, so it happens in the background.
+    val remembered by produceState(emptyList<Habit>()) {
+        if (ai) value = withContext(Dispatchers.Default) {
+            runCatching { habits(since(loadGames(context), prefs.getLong("memorySince", 0))) }.getOrDefault(emptyList())
+        }
+    }
+    val wing = attackedWing(remembered)
     val inbox = remember { Inbox("You're playing ${if (white) "White" else "Black"}. " +
         (if (ai) memory(since(loadGames(context), prefs.getLong("memorySince", 0))) ?: "Good luck!" else "Good luck!")) }
     // One recurring weakness for this colour, worked out in the background and only at the start of a game.
@@ -98,13 +104,15 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
             runCatching {
                 val games = since(loadGames(context), prefs.getLong("memorySince", 0))
                 val events = tactics(games) { cachedPlies(context, it) }
-                weaknesses(games, events, events.map { it.time }.toSet(), if (white) 0 else 1)
+                val colour = if (white) 0 else 1
+                weaknesses(games, events, events.map { it.time }.toSet(), colour)
                     .firstNotNullOfOrNull { growthWords(it, games.size) }
+                    ?: strengths(events, colour).firstOrNull()?.let { strengthWords(it, games.size) }
             }.getOrNull()
         }
         if (words != null && prefs.getString("history", "").isNullOrEmpty()) inbox.post(words, true)
     }
-    val known = remember { if (ai) habits(since(loadGames(context), prefs.getLong("memorySince", 0))).map { it.key }.toSet() else emptySet() }
+    val known = remember(remembered) { remembered.map { it.key }.toSet() }
     val mentioned = remember { mutableSetOf<String>() }
     val earlierSlips = remember { pastSlips(if (ai) since(loadGames(context), prefs.getLong("memorySince", 0)) else emptyList()) }
     val recalled = remember { mutableSetOf<String>() }
@@ -112,7 +120,7 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
     val voice = remember { Voice(loadGames(context).size) }
     LaunchedEffect(history) { inbox.moved(history.split(" ").count { it.isNotEmpty() }) }
     // At most two memories a game, and only about your own move.
-    LaunchedEffect(history) {
+    LaunchedEffect(history, known) {
         val line = history.split(" ").filter { it.isNotEmpty() }
         if (ai && line.isNotEmpty() && (line.size % 2 == 1) == white && mentioned.size < 2)
             remark(known, line, (System.currentTimeMillis() / 1000 % 97).toInt())?.let { (key, text) ->

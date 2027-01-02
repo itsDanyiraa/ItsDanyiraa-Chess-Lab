@@ -8,7 +8,8 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 fun writeSafely(file: java.io.File, text: String) {
     file.parentFile?.mkdirs()
     val temp = java.io.File.createTempFile("write", ".tmp", file.parentFile)
-    temp.writeText(text)
+    // Forced to storage before the swap, so a power cut cannot leave an empty file under the real name.
+    java.io.FileOutputStream(temp).use { it.write(text.toByteArray()); it.flush(); it.fd.sync() }
     Files.move(temp.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
 }
 
@@ -26,6 +27,15 @@ fun merge(current: Backup, old: Backup): Backup {
     for ((name, rows) in listOf("games.txt" to games, "puzzles.txt" to puzzles))
         if (rows.isNotEmpty()) files[name] = rows.joinToString("") { "$it\n" }
     val prefs = (old.prefs.keys + current.prefs.keys).associateWith { old.prefs[it].orEmpty() + current.prefs[it].orEmpty() }
+        .toMutableMap()
+    // Arena matches are records, so older ones are added too. The newest match, and its rating, stay current.
+    val mine = bouts(current.prefs["game"]?.get("arena") as? String)
+    val theirs = bouts(old.prefs["game"]?.get("arena") as? String)
+    if (mine.isNotEmpty() && theirs.isNotEmpty()) {
+        val newest = mine.maxOf { it.id }
+        val all = (mine + theirs.filter { it.id < newest }).distinctBy { it.id }.sortedBy { it.id }.takeLast(200)
+        prefs["game"] = prefs.getValue("game") + ("arena" to all.joinToString(";") { it.encode() })
+    }
     return Backup(prefs, files)
 }
 

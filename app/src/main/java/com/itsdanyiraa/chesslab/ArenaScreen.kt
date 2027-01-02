@@ -39,7 +39,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
     var tinaWhite by remember { mutableStateOf(saved?.tinaWhite ?: tinaGetsWhite(2)) }
     var score by remember { mutableStateOf(saved?.score ?: 0) }
     var says by remember { mutableStateOf(openingWords(known, history.size) +
-        (ownLesson(history)?.let { " My own weak spot lately: $it. I'm checking for that." } ?: "")) }
+        (ownLesson(history)?.let { " I've been careless about $it lately, so I'm checking for that." } ?: "")) }
     // Leaving the app pauses the match.
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     DisposableEffect(owner) {
@@ -93,7 +93,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
                 val forTina = if (tinaTurn) mine else -mine
                 val words = if (tinaTurn) tinaExplains(moves, chosen, options, label, reply, forTina, voice)
                     else tinaSpots(moves, chosen, label, voice)
-                val note = words ?: if (tinaTurn && next.size % 6 < 2) (backRank(moves, chosen) ?: overloaded(moves, chosen) ?: structure(moves, chosen) ?: strategy(moves, chosen)) else null
+                val note = words ?: if (tinaTurn && next.size % 6 < 2) (backRank(moves, chosen) ?: overloaded(moves, chosen) ?: pawnNote(moves, chosen, forTina) ?: strategy(moves, chosen)) else null
                 // The move is named, so an older comment is never read as being about the current position.
                 reaction = if (tinaTurn) null else react(next, options, mine, label,
                     labels.lastOrNull() in listOf("Inaccuracy", "Mistake", "Blunder", "Missed Win"), true, voice)
@@ -161,7 +161,8 @@ fun ArenaScreen(onMenu: () -> Unit) {
                     val extra = listOfNotNull(team?.text?.takeIf { !announced }, idea?.text).joinToString(" ")
                     val more = team?.marks.orEmpty() + idea?.marks.orEmpty()
                     if (more.isNotEmpty()) shownArrows = joined(shownArrows.ifEmpty { listOf(Mark(move.take(4), Kind.MOVE)) }, more)
-                    val plan = planAfter(next)
+                    // A pawn weakness is not a plan while tactics are still flying.
+                    val plan = planAfter(next)?.takeUnless { it.key in listOf("isolated", "backward") && sharp(position) }
                     if (extra.isNotEmpty()) says = "${text.ifEmpty { "${sanOf(next).last()}:" }} $extra"
                     else if (text.isNotEmpty()) says = text
                     else if (plan != null) says = describe(plan, if (tinaWhite) com.github.bhlangonijr.chesslib.Side.WHITE
@@ -254,7 +255,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
                     "${if (it.score == 1.0) "Tina won" else if (it.score == 0.0) "Stockfish won" else "Draw"}, Tina ${it.rating}")
             }
             known.take(4).forEach {
-                Text("Stockfish habit: ${it.name}, ${it.games} of ${it.total} matches, ${it.confidence} confidence, ${it.trend}",
+                Text(tendencyLine(it),
                     style = MaterialTheme.typography.bodySmall)
             }
             val sans = remember(moves) { sanOf(moves) }
