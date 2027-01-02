@@ -267,7 +267,13 @@ fun ArenaScreen(onMenu: () -> Unit) {
                             Text(sans[i])
                             labels.getOrNull(i)?.let {
                                 val (mark, colour) = badge(it)
-                                Text("$mark ${labelName(it)}", color = Color(colour), style = MaterialTheme.typography.labelSmall)
+                                val art = badgeArt(it)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (art != null) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(art), null,
+                                        Modifier.padding(end = 4.dp).size(28.dp))
+                                    Text(if (art != null) labelName(it) else "$mark ${labelName(it)}", color = Color(colour),
+                                        style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                         }
                     }

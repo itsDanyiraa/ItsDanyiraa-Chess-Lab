@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.1.1
+- New move-quality badge artwork on the board during games and in the Arena move list.
+- Book and Missed Win keep their symbols. Good Defense and Forced Move artwork is included but the app has no such ratings yet.
+
 ## 4.1.0
 - Pawn-structure comments are silent while tactics decide the position, and otherwise state the compensation and the engine's verdict.
 - Back-rank, sacrifice, conversion, passed-pawn, mate-threat and defensive-resource notes, each checked on the board.

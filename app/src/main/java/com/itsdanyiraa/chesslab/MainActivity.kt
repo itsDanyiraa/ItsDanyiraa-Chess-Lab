@@ -398,7 +398,11 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
                 val taken = marked < moves.lastIndex && moves.last().substring(2, 4) == moves[marked].substring(2, 4)
                 if (!taken) {
                     val (mark, tint) = badgeOf(labels.getValue(marked))
-                    Box(Modifier.offset(cell * column(to) + cell * 0.66f, cell * line(to))
+                    val art = badgeArt(labels.getValue(marked))
+                    // A little larger than the old dot, so the artwork can be recognised.
+                    if (art != null) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(art), labels.getValue(marked),
+                        Modifier.offset(cell * column(to) + cell * 0.54f, cell * line(to)).size(cell * 0.46f))
+                    else Box(Modifier.offset(cell * column(to) + cell * 0.66f, cell * line(to))
                         .size(cell * 0.34f).background(tint, CircleShape), contentAlignment = Alignment.Center) {
                         Text(mark, color = Color.White, fontSize = glyph * 0.25f)
                     }
