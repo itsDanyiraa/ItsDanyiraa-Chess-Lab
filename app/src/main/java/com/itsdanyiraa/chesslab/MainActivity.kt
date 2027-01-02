@@ -196,7 +196,7 @@ fun GameScreen(ai: Boolean, onReview: () -> Unit, onMenu: () -> Unit) {
                 eval = if (kotlin.math.abs(whiteScore) > 9000) "forced mate" else "%+.2f".format(whiteScore / 100.0)
             }
             val reply = withContext(Dispatchers.IO) {
-                val picked = engine.think(moves, power, wing)
+                val picked = engine.think(moves, power, wing, known)
                 if (power.slack == 0) engine.steady(moves, picked) else picked
             }
             kotlinx.coroutines.delay(600L + (0L..600L).random() + minOf(legal.size, 40) * 8L)

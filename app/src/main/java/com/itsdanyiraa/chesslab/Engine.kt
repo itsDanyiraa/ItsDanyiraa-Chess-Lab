@@ -61,7 +61,7 @@ class Engine(private val dir: String) {
     }
 
     @Synchronized
-    fun think(moves: List<String>, level: Strength, wing: String? = null): String {
+    fun think(moves: List<String>, level: Strength, wing: String? = null, habits: Set<String> = emptySet()): String {
         // Check for a forced mate at full strength first, so a winning attack is finished.
         val full = top(moves).first()
         if (full.score > 9000 && 10000 - full.score <= level.reach) return full.move
@@ -72,19 +72,32 @@ class Engine(private val dir: String) {
         val go = if (weak) "depth ${level.depth}" else "movetime ${if (limited) 1000 else 2000}"
         val (best, lines) = search(moves, options, go)
         // Above 1320: swap only between the chosen move and candidates the full search rates about the same.
-        if (!weak && limited && wing != null) {
+        if (!weak && limited) {
             val candidates = top(moves)
             val chosen = candidates.firstOrNull { it.move == best } ?: return best
-            return wary(candidates, moves, wing) { chosen }.move
+            return wary(candidates, moves, wing) { pool ->
+                val style = talPick(pool, moves, chosen.move, habits)
+                pool.first { it.move == style }
+            }.move
         }
         if (!weak || lines.isEmpty()) return best
-        return humanPick(moves, lines, level.slack) { wary(it, moves, wing) { pool -> pool.first() } }
+        return humanPick(moves, lines, level.slack) { near ->
+            wary(near, moves, wing) { pool -> pool.first { it.move == talPick(pool, moves, pool.first().move, habits, 30) } }
+        }
     }
 
     /** Arena Tina. No rating, no style filter, no shuffle swap, no shallow override. */
     @Synchronized
     fun full(moves: List<String>): String = search(moves,
         fullStrengthOptions(Runtime.getRuntime().availableProcessors()), FULL_STRENGTH_GO).first
+
+    /** Arena Tina: full strength, three candidates, then her own taste between near-equal ones. */
+    @Synchronized
+    fun flair(moves: List<String>, habits: Set<String>): String {
+        val (best, lines) = search(moves,
+            fullStrengthOptions(Runtime.getRuntime().availableProcessors()) + ("MultiPV" to 3), FULL_STRENGTH_GO)
+        return talPick(lines, moves, best, habits)
+    }
 
     /** See [steadied]. Costs a search only when the move really does go back on itself. */
     @Synchronized

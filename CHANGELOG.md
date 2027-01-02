@@ -1,5 +1,8 @@
 # Changelog
 
+## 4.0.7
+- Tactical playing style for Tina between near-equal engine moves, in both modes; defends when worse, simplifies when winning.
+
 ## 4.0.6
 - Positional coaching: passed pawns, shut-in bishops, weak colour squares, active endgame kings.
 

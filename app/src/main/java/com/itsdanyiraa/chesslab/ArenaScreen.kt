@@ -78,7 +78,7 @@ fun ArenaScreen(onMenu: () -> Unit) {
             val result = withContext(Dispatchers.IO) {
                 val options = engine.top(moves)
                 // Both sides get the same full-strength search. No rating or style setting reaches it.
-                val chosen = engine.full(moves)
+                val chosen = if (tinaTurn) engine.flair(moves, known.map { it.name }.toSet()) else engine.full(moves)
                 val next = moves + chosen
                 // White's view of the new position.
                 // Her opponent's best answer comes from the same cached search as the evaluation.
